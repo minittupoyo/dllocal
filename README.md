@@ -48,12 +48,19 @@ mise run check    # go vet + go test + lint + ビルド
 
 | メソッド/パス | 内容 |
 |---|---|
-| `GET /api/works` | `q` `sort` `maker` `genre` `creator` `work_type` `age` `limit`(最大500) `offset` `brief=1`(説明文を省略)。総件数は `X-Total-Count` ヘッダ |
+| `GET /api/works` | `q` `sort`(`added` `title` `maker` `release` `rating` `played`) `maker` `genre` `creator` `work_type` `age` `status` `favorite=1` `collection` `limit`(最大500) `offset` `brief=1`(説明文を省略)。総件数は `X-Total-Count` ヘッダ |
+| `PUT /api/works/{id}/state` | `{favorite?, rating?(0〜5), status?("" `listening` `finished` `on_hold`)}` |
+| `GET /api/works/{id}/cover?w=` | 縮小カバー(幅160/320/640に丸める、`data/cache/thumbs` にキャッシュ) |
+| `GET /api/facets` | サークル・ジャンル・作品形式・年齢区分・クリエイター(役割別)の件数 |
 | `GET /api/works/{id}/tracks` | 音声ファイルを自然順で返す。`url` `mime` と、同名の `.lrc/.vtt/.srt/.txt` を `subtitle` に含む |
 | `GET /api/works/{id}/progress` | 再生位置。`last`(最後に再生したトラック)と `tracks`(トラックごと) |
 | `PUT /api/works/{id}/progress` | `{path, position, duration?, updated_at?}`。保存済みより古い `updated_at` は無視(オフライン同期用) |
 | `DELETE /api/works/{id}/progress` | リセット(`?path=` でトラック単位) |
 | `GET /api/progress?limit=` | 作品ごとの最新の再生位置(新しい順) |
+| `GET/POST /api/collections` | コレクション一覧・作成(`{name}`) |
+| `GET/PATCH/DELETE /api/collections/{id}` | 詳細(作品一覧付き)・改名・削除 |
+| `PUT /api/collections/{id}/works` | `{work_ids}` で中身と並び順を置き換え |
+| `POST /api/collections/{id}/works`、`DELETE /api/collections/{id}/works/{work_id}` | 作品の追加・削除 |
 
 ## ライセンス
 
