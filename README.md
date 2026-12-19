@@ -44,10 +44,11 @@ mise run check    # go vet + go test + lint + ビルド
 
 ## API(アプリ連携)
 
-認証はCookieのほか `Authorization: Bearer <token>` に対応しています(`/library/` も同様)。`POST /api/login` に `{"password": "...", "issue_token": true}` を送るとレスポンスに `token` が含まれます。
+認証はCookieのほか `Authorization: Bearer <token>` に対応しています(`/library/` も同様)。`POST /api/login` に `{"password": "...", "issue_token": true}` を送るとレスポンスに `token` が含まれます。トークンは30日有効で、期限内に `POST /api/token/refresh` を呼ぶと新しいトークン(`token`、`expires_in`)を発行します。
 
 | メソッド/パス | 内容 |
 |---|---|
+| `GET /api/version` | `version` `api_version`(互換性のない変更で上がる) `auth_required`。認証不要 |
 | `GET /api/works` | `q` `sort`(`added` `title` `maker` `release` `rating` `played`) `maker` `genre` `creator` `work_type` `age` `status` `favorite=1` `collection` `limit`(最大500) `offset` `brief=1`(説明文を省略)。総件数は `X-Total-Count` ヘッダ |
 | `PUT /api/works/{id}/state` | `{favorite?, rating?(0〜5), status?("" `listening` `finished` `on_hold`)}` |
 | `GET /api/works/{id}/cover?w=` | 縮小カバー(幅160/320/640に丸める、`data/cache/thumbs` にキャッシュ) |
