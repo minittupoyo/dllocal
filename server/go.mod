@@ -3,6 +3,7 @@ module dllocal
 go 1.26.0
 
 require (
+	github.com/nwaples/rardecode/v2 v2.4.6
 	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.64.0
 )

@@ -44,8 +44,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const upload = useCallback(
     async (list: FileList | File[]) => {
-      const files = [...list].filter((f) => /\.zip$/i.test(f.name))
-      if (!files.length) return void toast.error("zipファイルを選択してください")
+      const files = [...list].filter((f) => /\.(zip|rar|exe)$/i.test(f.name))
+      if (!files.length) return void toast.error("zip/rar/exeファイルを選択してください")
       const items = files.map((f, n) => ({
         id: `${Date.now()}-${n}`,
         name: f.name,
@@ -126,7 +126,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const scan = useCallback(async () => {
     try {
       const s = await api.scan()
-      if (!s.items.length) return void toast("inbox にzipがありません")
+      if (!s.items.length) return void toast("inbox にアーカイブがありません")
       lastDone.current = 0
       if (applyScan(s)) setScanning(true)
     } catch (e) {
@@ -167,7 +167,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       <input
         ref={fileInput}
         type="file"
-        accept=".zip"
+        accept=".zip,.rar,.exe"
         multiple
         hidden
         onChange={(e) => {
@@ -180,7 +180,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/80 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-primary p-16 text-lg font-medium">
             <UploadIcon className="size-10" />
-            ここにzipをドロップ
+            ここにzip/rar/exeをドロップ
           </div>
         </div>
       )}

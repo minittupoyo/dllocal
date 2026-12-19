@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"sync"
 )
@@ -42,12 +43,23 @@ func (j *scanJob) update(it *scanItem, fn func(*scanItem)) {
 	fn(it)
 }
 
-// startScan imports zips from the inbox in the background; poll GET /api/scan for progress.
+// volumeRe matches continuation volumes (.part2.rar etc.), which are read via the first volume.
+var volumeRe = regexp.MustCompile(`(?i)\.part0*(?:[2-9]|\d{2,})\.rar$`)
+
+// startScan imports archives from the inbox in the background; poll GET /api/scan for progress.
 func (a *App) startScan(w http.ResponseWriter, r *http.Request) {
 	j := &a.scan
 	j.mu.Lock()
 	if !j.running {
-		files, _ := filepath.Glob(filepath.Join(a.inbox, "*.zip"))
+		var files []string
+		for _, ext := range []string{"zip", "rar", "exe"} {
+			m, _ := filepath.Glob(filepath.Join(a.inbox, "*."+ext))
+			for _, f := range m {
+				if !volumeRe.MatchString(f) {
+					files = append(files, f)
+				}
+			}
+		}
 		sort.Strings(files)
 		j.items = nil
 		for _, f := range files {
@@ -74,13 +86,15 @@ func (a *App) runScan(files []string, items []*scanItem) {
 		report := func(p float64, msg string) {
 			j.update(it, func(it *scanItem) { it.Progress, it.Message = p, msg })
 		}
-		work, err := a.importZip(f, it.Name, report)
+		work, sources, err := a.importArchive(f, it.Name, report)
 		if err != nil {
 			msg := err.Error()
 			j.update(it, func(it *scanItem) { it.Status, it.Message = "error", msg })
 			continue
 		}
-		os.Remove(f)
+		for _, s := range append(sources, f) {
+			os.Remove(s)
+		}
 		msg := work.Title
 		if work.MetaFetched == 0 {
 			msg = "メタデータ未取得(作品IDを設定してください)"

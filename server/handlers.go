@@ -166,8 +166,8 @@ type importResult struct {
 	Error string `json:"error,omitempty"`
 }
 
-func (a *App) importOne(zipPath, name string) importResult {
-	work, err := a.importZip(zipPath, name, nil)
+func (a *App) importOne(path, name string) importResult {
+	work, _, err := a.importArchive(path, name, nil)
 	if err != nil {
 		if e, ok := err.(*apiErr); ok {
 			return importResult{Name: name, Error: e.Msg}
@@ -200,7 +200,7 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) saveAndImport(part *multipart.Part) importResult {
 	name := path.Base(strings.ReplaceAll(part.FileName(), "\\", "/"))
-	tmp, err := os.CreateTemp(a.tmp, "upload-*.zip")
+	tmp, err := os.CreateTemp(a.tmp, "upload-*"+path.Ext(name))
 	if err != nil {
 		return importResult{Name: name, Error: "サーバーエラー: " + err.Error()}
 	}

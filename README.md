@@ -1,6 +1,6 @@
 # DLlocal
 
-DLsiteからダウンロードしたzipを展開・管理するローカルライブラリ。
+DLsiteからダウンロードしたzip/rar/自己解凍exeを展開・管理するローカルライブラリ。
 
 ```
 cp docker-compose.example.yml docker-compose.yml   # 初回のみ(docker-compose.yml はgit管理外)
@@ -8,9 +8,9 @@ cp .env.example .env                                # DLLOCAL_PASSWORD を設定
 docker compose up -d --build
 ```
 
-http://localhost:8000 を開き、zipをドロップするとアップロード・展開され、ファイル名の作品ID(RJxxxxxx等)からDLsiteのメタデータとカバー画像を自動取得します。
+http://localhost:8000 を開き、アーカイブをドロップするとアップロード・展開され、ファイル名の作品ID(RJxxxxxx等)からDLsiteのメタデータとカバー画像を自動取得します。
 
-- 大きなファイルは `data/inbox/` に置き「inbox取込」で取り込めます(成功したzipは削除)
+- 大きなファイルは `data/inbox/` に置き「inbox取込」で取り込めます(成功したファイルは削除)
 - データは `data/` に保存されます(`library/` 展開先、`library.db` メタデータ)
 - ファイル名にIDがない場合は作品ID欄に入力して「DLsiteから再取得」
 - 認証なし。LAN内・ローカル専用で使ってください

@@ -175,8 +175,8 @@ export default function LibraryPage() {
             className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-16 text-center text-muted-foreground transition hover:border-foreground/40 hover:text-foreground"
           >
             <UploadIcon className="size-8" />
-            <span className="text-base font-medium text-foreground">zipをドロップして追加</span>
-            <span className="text-sm">DLsiteからダウンロードしたzipを展開し、メタデータを自動取得します</span>
+            <span className="text-base font-medium text-foreground">zip/rar/自己解凍exeをドロップして追加</span>
+            <span className="text-sm">DLsiteからダウンロードしたアーカイブを展開し、メタデータを自動取得します</span>
           </button>
         ) : visible.length === 0 ? (
           <p className="py-20 text-center text-muted-foreground">該当する作品がありません</p>

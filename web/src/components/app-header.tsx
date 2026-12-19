@@ -18,13 +18,13 @@ export function AppHeader({ children, stickyOnMobile = false }: { children?: Rea
         </Link>
         {children}
         <div className="ml-auto flex items-center gap-1 sm:gap-2 max-sm:order-2">
-          <Button variant="outline" onClick={scan} title="data/inbox 内のzipを取り込む">
+          <Button variant="outline" onClick={scan} title="data/inbox 内のアーカイブを取り込む">
             <FolderInputIcon />
             <span className="hidden sm:inline">inbox取込</span>
           </Button>
           <Button onClick={pickFiles}>
             <UploadIcon />
-            <span className="hidden sm:inline">zipを追加</span>
+            <span className="hidden sm:inline">アーカイブを追加</span>
           </Button>
           <HeaderActions />
         </div>

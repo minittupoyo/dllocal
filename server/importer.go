@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/nwaples/rardecode/v2"
 	"golang.org/x/text/encoding/japanese"
 )
 
@@ -56,115 +58,229 @@ func openZip(path string) (*zip.ReadCloser, error) {
 	return zr, nil
 }
 
-// progressWriter reports bytes written, throttled by the caller's callback.
-type progressWriter struct {
-	w      io.Writer
-	onData func(n int)
+type entry struct {
+	name string
+	size int64
 }
 
-func (p progressWriter) Write(b []byte) (int, error) {
-	n, err := p.w.Write(b)
-	p.onData(n)
-	return n, err
+// progress throttles extraction progress reports.
+type progress struct {
+	total, written int64
+	last           time.Time
+	report         func(float64, string)
 }
 
-func extract(zr *zip.ReadCloser, dest string, report func(float64, string)) (int64, error) {
-	var total, written int64
-	var all uint64
-	for _, f := range zr.File {
-		all += f.UncompressedSize64
+func (p *progress) Write(b []byte) (int, error) {
+	p.written += int64(len(b))
+	if p.report != nil && p.total > 0 && time.Since(p.last) > 200*time.Millisecond {
+		p.last = time.Now()
+		p.report(float64(p.written)/float64(p.total), "展開中")
 	}
-	lastReport := time.Now()
-	onData := func(n int) {
-		written += int64(n)
-		if report != nil && all > 0 && time.Since(lastReport) > 200*time.Millisecond {
-			lastReport = time.Now()
-			report(float64(written)/float64(all), "展開中")
-		}
-	}
-	buf := make([]byte, 1<<20)
-	for _, f := range zr.File {
-		name := strings.ReplaceAll(entryName(f), "\\", "/")
-		if f.FileInfo().IsDir() || strings.HasSuffix(name, "/") {
-			continue
-		}
-		var parts []string
-		bad := false
-		for _, p := range strings.Split(name, "/") {
-			switch p {
-			case "", ".":
-			case "..":
-				bad = true
-			default:
-				parts = append(parts, p)
-			}
-		}
-		if bad || len(parts) == 0 {
-			continue
-		}
-		target := filepath.Join(append([]string{dest}, parts...)...)
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return total, err
-		}
-		if err := writeEntry(f, target, buf, onData); err != nil {
-			return total, err
-		}
-		total += int64(f.UncompressedSize64)
-	}
-	return total, nil
+	return len(b), nil
 }
 
-func writeEntry(f *zip.File, target string, buf []byte, onData func(int)) error {
-	src, err := f.Open()
-	if err != nil {
+// safeTarget maps an archive entry name to a path under dest, rejecting traversal.
+func safeTarget(dest, name string) (string, bool) {
+	var parts []string
+	for _, p := range strings.Split(strings.ReplaceAll(name, "\\", "/"), "/") {
+		switch p {
+		case "", ".":
+		case "..":
+			return "", false
+		default:
+			parts = append(parts, p)
+		}
+	}
+	if len(parts) == 0 {
+		return "", false
+	}
+	return filepath.Join(append([]string{dest}, parts...)...), true
+}
+
+func writeFile(target string, src io.Reader, buf []byte, p *progress) error {
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
 	}
-	defer src.Close()
 	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
 		return err
 	}
-	if _, err := io.CopyBuffer(progressWriter{out, onData}, src, buf); err != nil {
+	if _, err := io.CopyBuffer(io.MultiWriter(out, p), src, buf); err != nil {
 		out.Close()
 		return err
 	}
 	return out.Close()
 }
 
-func (a *App) importZip(zipPath, displayName string, report func(float64, string)) (Work, error) {
-	zr, err := openZip(zipPath)
-	if err != nil {
-		return Work{}, &apiErr{http.StatusBadRequest, displayName + ": zipファイルではありません"}
+// archive abstracts zip and RAR (including self-extracting .exe).
+type archive interface {
+	entries() []entry
+	extract(dest string, p *progress) error
+	// sources lists the files read by extract (all volumes for split RAR).
+	sources() []string
+	Close() error
+}
+
+func openArchive(path string) (archive, error) {
+	if zr, err := openZip(path); err == nil {
+		return zipArchive{zr, path}, nil
 	}
-	defer zr.Close()
+	files, err := rardecode.List(path)
+	if err != nil {
+		return nil, err
+	}
+	return &rarArchive{path: path, files: files}, nil
+}
+
+type zipArchive struct {
+	*zip.ReadCloser
+	path string
+}
+
+func (z zipArchive) sources() []string { return []string{z.path} }
+
+func (z zipArchive) entries() []entry {
+	var es []entry
+	for _, f := range z.File {
+		if !f.FileInfo().IsDir() {
+			es = append(es, entry{entryName(f), int64(f.UncompressedSize64)})
+		}
+	}
+	return es
+}
+
+func (z zipArchive) extract(dest string, p *progress) error {
+	buf := make([]byte, 1<<20)
+	for _, f := range z.File {
+		name := entryName(f)
+		if f.FileInfo().IsDir() || strings.HasSuffix(name, "/") {
+			continue
+		}
+		target, ok := safeTarget(dest, name)
+		if !ok {
+			continue
+		}
+		src, err := f.Open()
+		if err != nil {
+			return err
+		}
+		err = writeFile(target, src, buf, p)
+		src.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type rarArchive struct {
+	path  string
+	files []*rardecode.File
+	read  []string
+}
+
+func (r *rarArchive) Close() error { return nil }
+
+func (r *rarArchive) sources() []string { return r.read }
+
+// recordFS records the files opened, which are all volumes of the archive.
+type recordFS struct {
+	fs.FS
+	dir    string
+	opened *[]string
+}
+
+func (f recordFS) Open(name string) (fs.File, error) {
+	file, err := f.FS.Open(name)
+	if err == nil {
+		*f.opened = append(*f.opened, filepath.Join(f.dir, name))
+	}
+	return file, err
+}
+
+func (r *rarArchive) entries() []entry {
+	var es []entry
+	for _, f := range r.files {
+		if !f.IsDir {
+			es = append(es, entry{f.Name, max(f.UnPackedSize, 0)})
+		}
+	}
+	return es
+}
+
+func (r *rarArchive) extract(dest string, p *progress) error {
+	dir := filepath.Dir(r.path)
+	rfs := recordFS{os.DirFS(dir), dir, &r.read}
+	rc, err := rardecode.OpenReader(filepath.Base(r.path), rardecode.FileSystem(rfs))
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	buf := make([]byte, 1<<20)
+	for {
+		h, err := rc.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if h.Encrypted {
+			return errors.New("パスワード付きは非対応です")
+		}
+		if h.IsDir || h.LinkType != rardecode.LinkTypeNone {
+			continue
+		}
+		target, ok := safeTarget(dest, h.Name)
+		if !ok {
+			continue
+		}
+		if err := writeFile(target, rc, buf, p); err != nil {
+			return err
+		}
+	}
+}
+
+func (a *App) importArchive(path, displayName string, report func(float64, string)) (Work, []string, error) {
+	ar, err := openArchive(path)
+	if err != nil {
+		return Work{}, nil, &apiErr{http.StatusBadRequest, displayName + ": zip/rar/自己解凍exeではありません"}
+	}
+	defer ar.Close()
+	es := ar.entries()
 
 	stem := strings.TrimSuffix(displayName, filepath.Ext(displayName))
 	texts := []string{displayName}
-	for i, f := range zr.File {
+	for i, e := range es {
 		if i >= 50 {
 			break
 		}
-		texts = append(texts, entryName(f))
+		texts = append(texts, e.name)
 	}
 	pid := findProductID(texts...)
 	if pid != "" {
 		var dup int64
 		if a.db.QueryRow("SELECT id FROM works WHERE product_id=?", pid).Scan(&dup) == nil {
-			return Work{}, &apiErr{http.StatusConflict, pid + " は既に登録されています"}
+			return Work{}, nil, &apiErr{http.StatusConflict, pid + " は既に登録されています"}
 		}
 	}
 	res, err := a.db.Exec("INSERT INTO works (product_id, title, source_file, added_at) VALUES (?,?,?,?)",
 		nullable(pid), stem, displayName, time.Now().Format("2006-01-02T15:04:05"))
 	if err != nil {
-		return Work{}, err
+		return Work{}, nil, err
 	}
 	id, _ := res.LastInsertId()
 	dest := filepath.Join(a.lib, "w"+itoa(id))
-	size, err := extract(zr, dest, report)
+	p := &progress{report: report, last: time.Now()}
+	for _, e := range es {
+		p.total += e.size
+	}
+	err = ar.extract(dest, p)
+	size := p.written
 	if err != nil {
 		os.RemoveAll(dest)
 		a.db.Exec("DELETE FROM works WHERE id=?", id)
-		return Work{}, &apiErr{http.StatusInternalServerError, fmt.Sprintf("%s: 展開に失敗しました (%v)", displayName, err)}
+		return Work{}, nil, &apiErr{http.StatusInternalServerError, fmt.Sprintf("%s: 展開に失敗しました (%v)", displayName, err)}
 	}
 	a.db.Exec("UPDATE works SET size=? WHERE id=?", size, id)
 	if pid != "" {
@@ -173,5 +289,6 @@ func (a *App) importZip(zipPath, displayName string, report func(float64, string
 		}
 		a.applyMeta(id, pid)
 	}
-	return a.getWork(id)
+	work, err := a.getWork(id)
+	return work, ar.sources(), err
 }
