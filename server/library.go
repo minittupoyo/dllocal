@@ -110,6 +110,7 @@ type Collection struct {
 	CreatedAt string  `json:"created_at"`
 	UpdatedAt string  `json:"updated_at"`
 	Works     []Work  `json:"works,omitempty"`
+	WorkIDs   []int64 `json:"work_ids,omitempty"`
 }
 
 const collectionSelect = `SELECT c.id, c.name, c.created_at, c.updated_at,

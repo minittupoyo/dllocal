@@ -61,6 +61,7 @@ func (a *App) routes() http.Handler {
 	mux.Handle("PUT /api/works/{id}/state", a.withWork(a.putStateH))
 	mux.Handle("GET /api/works/{id}/cover", a.withWork(a.coverH))
 	mux.HandleFunc("GET /api/facets", a.facetsH)
+	mux.Handle("GET /api/sync", gzipMW(http.HandlerFunc(a.syncH)))
 	mux.HandleFunc("GET /api/collections", a.listCollectionsH)
 	mux.HandleFunc("POST /api/collections", a.createCollectionH)
 	mux.Handle("GET /api/collections/{cid}", a.withCollection(a.getCollectionH))
@@ -133,10 +134,20 @@ func (a *App) workFiles(id int64) []fileEntry {
 
 func (a *App) getWorkH(w http.ResponseWriter, r *http.Request, work Work) {
 	files := a.workFiles(work.ID)
+	cids := []int64{}
+	if rows, err := a.db.Query("SELECT collection_id FROM collection_items WHERE work_id=?", work.ID); err == nil {
+		for rows.Next() {
+			var id int64
+			rows.Scan(&id)
+			cids = append(cids, id)
+		}
+		rows.Close()
+	}
 	writeJSON(w, 200, struct {
 		Work
-		Files []fileEntry `json:"files"`
-	}{work, files})
+		Files         []fileEntry `json:"files"`
+		CollectionIDs []int64     `json:"collection_ids"`
+	}{work, files, cids})
 }
 
 func (a *App) patchWork(w http.ResponseWriter, r *http.Request, work Work) {

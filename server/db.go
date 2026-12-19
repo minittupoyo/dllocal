@@ -33,9 +33,10 @@ type Work struct {
 	Favorite    bool                `json:"favorite"`
 	Rating      int                 `json:"rating"`
 	Status      *string             `json:"status"`
+	UpdatedAt   string              `json:"updated_at"`
 }
 
-const cols = "id, product_id, title, maker, work_type, age, genres, creators, release_date, description, cover, source_file, size, meta_fetched, added_at, favorite, rating, status"
+const cols = "id, product_id, title, maker, work_type, age, genres, creators, release_date, description, cover, source_file, size, meta_fetched, added_at, favorite, rating, status, updated_at"
 
 func openDB(dataDir string) (*sql.DB, error) {
 	dsn := "file:" + filepath.ToSlash(filepath.Join(dataDir, "library.db")) + "?" + url.Values{
@@ -90,7 +91,51 @@ var migrations = []func(tx *sql.Tx) error{
 		CREATE INDEX collection_items_work ON collection_items(work_id)`)
 		return err
 	},
+	func(tx *sql.Tx) error {
+		// Triggers keep updated_at and tombstones current for every write path.
+		_, err := tx.Exec(`ALTER TABLE works ADD COLUMN updated_at TEXT;
+		UPDATE works SET updated_at = ` + sqlNow + `;
+		ALTER TABLE progress ADD COLUMN synced_at TEXT;
+		UPDATE progress SET synced_at = ` + sqlNow + `;
+		CREATE TABLE tombstones (kind TEXT NOT NULL, key TEXT NOT NULL, deleted_at TEXT NOT NULL,
+			PRIMARY KEY (kind, key));
+		CREATE INDEX tombstones_deleted ON tombstones(deleted_at);
+		CREATE INDEX works_updated ON works(updated_at);
+		CREATE INDEX progress_synced ON progress(synced_at);
+		CREATE TRIGGER works_ins AFTER INSERT ON works BEGIN
+			UPDATE works SET updated_at = ` + sqlNow + ` WHERE id = NEW.id;
+			DELETE FROM tombstones WHERE kind = 'work' AND key = CAST(NEW.id AS TEXT);
+		END;
+		CREATE TRIGGER works_upd AFTER UPDATE ON works WHEN NEW.updated_at IS OLD.updated_at BEGIN
+			UPDATE works SET updated_at = ` + sqlNow + ` WHERE id = NEW.id;
+		END;
+		CREATE TRIGGER works_del AFTER DELETE ON works BEGIN
+			INSERT OR REPLACE INTO tombstones VALUES ('work', OLD.id, ` + sqlNow + `);
+		END;
+		CREATE TRIGGER progress_ins AFTER INSERT ON progress BEGIN
+			UPDATE progress SET synced_at = ` + sqlNow + ` WHERE work_id = NEW.work_id AND path = NEW.path;
+			DELETE FROM tombstones WHERE kind = 'progress' AND key = NEW.work_id || ':' || NEW.path;
+		END;
+		CREATE TRIGGER progress_upd AFTER UPDATE ON progress WHEN NEW.synced_at IS OLD.synced_at BEGIN
+			UPDATE progress SET synced_at = ` + sqlNow + ` WHERE work_id = NEW.work_id AND path = NEW.path;
+		END;
+		CREATE TRIGGER progress_del AFTER DELETE ON progress BEGIN
+			INSERT OR REPLACE INTO tombstones VALUES ('progress', OLD.work_id || ':' || OLD.path, ` + sqlNow + `);
+		END;
+		CREATE TRIGGER collections_del AFTER DELETE ON collections BEGIN
+			INSERT OR REPLACE INTO tombstones VALUES ('collection', OLD.id, ` + sqlNow + `);
+		END;
+		CREATE TRIGGER items_ins AFTER INSERT ON collection_items BEGIN
+			UPDATE collections SET updated_at = ` + sqlNow + ` WHERE id = NEW.collection_id;
+		END;
+		CREATE TRIGGER items_del AFTER DELETE ON collection_items BEGIN
+			UPDATE collections SET updated_at = ` + sqlNow + ` WHERE id = OLD.collection_id;
+		END`)
+		return err
+	},
 }
+
+const sqlNow = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
 func migrate(db *sql.DB) error {
 	var version int
@@ -145,15 +190,15 @@ type scanner interface{ Scan(...any) error }
 func scanWork(s scanner) (Work, error) {
 	var w Work
 	var maker, wt, age, genres, creators, rel, desc, cover, src sql.NullString
-	var pid, status sql.NullString
+	var pid, status, upd sql.NullString
 	var size, mf sql.NullInt64
 	if err := s.Scan(&w.ID, &pid, &w.Title, &maker, &wt, &age, &genres, &creators, &rel, &desc, &cover, &src, &size, &mf, &w.AddedAt,
-		&w.Favorite, &w.Rating, &status); err != nil {
+		&w.Favorite, &w.Rating, &status, &upd); err != nil {
 		return w, err
 	}
 	w.ProductID, w.Maker, w.WorkType, w.Age = ptr(pid), ptr(maker), ptr(wt), ptr(age)
 	w.ReleaseDate, w.Description, w.Cover, w.SourceFile = ptr(rel), ptr(desc), ptr(cover), ptr(src)
-	w.Size, w.MetaFetched, w.Status = size.Int64, mf.Int64, ptr(status)
+	w.Size, w.MetaFetched, w.Status, w.UpdatedAt = size.Int64, mf.Int64, ptr(status), upd.String
 	json.Unmarshal([]byte(genres.String), &w.Genres)
 	json.Unmarshal([]byte(creators.String), &w.Creators)
 	if w.Genres == nil {
