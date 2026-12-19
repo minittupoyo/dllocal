@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -123,6 +124,66 @@ func (l *loginLimiter) reset(ip string) {
 	delete(l.failures, ip)
 }
 
+// clientIP returns the caller's IP, following X-Forwarded-For only through trusted proxies.
+func (a *App) clientIP(r *http.Request) string {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if !a.trusted(host) {
+		return host
+	}
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		h := strings.TrimSpace(hops[i])
+		if net.ParseIP(h) == nil {
+			break
+		}
+		host = h
+		if !a.trusted(h) {
+			break
+		}
+	}
+	return host
+}
+
+func (a *App) trusted(host string) bool {
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	for _, n := range a.proxies {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseProxies parses comma-separated IPs/CIDRs; empty means loopback and private ranges.
+func parseProxies(s string) []*net.IPNet {
+	if strings.TrimSpace(s) == "" {
+		s = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+	}
+	var nets []*net.IPNet
+	for _, v := range strings.Split(s, ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		if !strings.Contains(v, "/") {
+			if strings.Contains(v, ":") {
+				v += "/128"
+			} else {
+				v += "/32"
+			}
+		}
+		if _, n, err := net.ParseCIDR(v); err == nil {
+			nets = append(nets, n)
+		} else {
+			log.Printf("WARNING: TRUSTED_PROXIES を無視: %q", v)
+		}
+	}
+	return nets
+}
+
 func isHTTPS(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
@@ -135,7 +196,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnprocessableEntity, "invalid body")
 		return
 	}
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip := a.clientIP(r)
 	if a.limiter.blocked(ip) {
 		fail(w, http.StatusTooManyRequests, "試行回数が多すぎます。しばらく待ってください")
 		return

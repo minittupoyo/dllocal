@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"mime"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -27,6 +28,7 @@ type App struct {
 	key      []byte
 	client   *http.Client
 	limiter  loginLimiter
+	proxies  []*net.IPNet
 	scan     scanJob
 }
 
@@ -58,6 +60,7 @@ func main() {
 		tmp:      filepath.Join(data, "tmp"),
 		static:   env("STATIC_DIR", "../web/dist"),
 		password: os.Getenv("DLLOCAL_PASSWORD"),
+		proxies:  parseProxies(os.Getenv("TRUSTED_PROXIES")),
 		client:   &http.Client{Timeout: 20 * time.Second},
 	}
 	for _, d := range []string{a.lib, a.inbox, a.tmp} {

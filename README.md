@@ -39,7 +39,7 @@ cd web && npm i && npm run dev
 
 ## 認証
 
-`.env` の `DLLOCAL_PASSWORD` でログインパスワードを設定します(`.env.example` 参照、未設定だと `docker compose` が起動しません)。ログインは30日有効なCookieで、5分間に5回失敗すると一時的にロックされます。パスワードを変えると既存のセッションは無効になります。HTTPSのリバースプロキシ経由なら `X-Forwarded-Proto` を渡すとCookieにSecureが付きます。
+`.env` の `DLLOCAL_PASSWORD` でログインパスワードを設定します(`.env.example` 参照、未設定だと `docker compose` が起動しません)。ログインは30日有効なCookieで、5分間に5回失敗すると一時的にロックされます。パスワードを変えると既存のセッションは無効になります。HTTPSのリバースプロキシ経由なら `X-Forwarded-Proto` を渡すとCookieにSecureが付きます。ログイン制限のIP判定には `X-Forwarded-For` を使い、信頼するプロキシは `TRUSTED_PROXIES`(IP/CIDRのカンマ区切り、省略時はループバックとプライベート帯)で指定します。
 
 ## ライセンス
 
