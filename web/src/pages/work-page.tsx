@@ -309,21 +309,22 @@ export default function WorkPage() {
             </section>
 
             <section className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-              <nav className="flex flex-wrap items-center gap-1 border-b px-4 py-2.5 text-sm" aria-label="パンくず">
+              <nav className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b px-4 py-2.5 text-sm" aria-label="パンくず">
                 <button
                   type="button"
                   onClick={() => goDir("")}
-                  className={`inline-flex items-center gap-1.5 hover:underline ${dir ? "text-muted-foreground" : "font-medium"}`}
+                  className={`inline-flex shrink-0 items-center gap-1.5 hover:underline ${dir ? "text-muted-foreground" : "font-medium"}`}
                 >
                   <FolderIcon className="size-4" /> 作品トップ
                 </button>
                 {crumbs.map((c, i) => (
-                  <span key={i} className="inline-flex items-center gap-1">
-                    <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+                  <span key={i} className="inline-flex min-w-0 items-center gap-1">
+                    <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
                     <button
                       type="button"
                       onClick={() => goDir(crumbs.slice(0, i + 1).join("/"))}
-                      className={`hover:underline ${i === crumbs.length - 1 ? "font-medium" : "text-muted-foreground"}`}
+                      title={c}
+                      className={`max-w-[11rem] truncate hover:underline sm:max-w-xs ${i === crumbs.length - 1 ? "font-medium" : "text-muted-foreground"}`}
                     >
                       {c}
                     </button>
@@ -343,7 +344,7 @@ export default function WorkPage() {
                       >
                         <FolderIcon className="size-8 shrink-0 fill-amber-300 text-amber-400" />
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">{name}</div>
+                          <div className="truncate text-sm font-medium" title={name}>{name}</div>
                           <div className="text-xs text-muted-foreground">{count}項目</div>
                         </div>
                       </button>
@@ -362,7 +363,10 @@ export default function WorkPage() {
                           )}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className={`truncate text-sm ${current ? "font-semibold text-primary" : "font-medium"}`}>
+                          <div
+                            className={`truncate text-sm ${current ? "font-semibold text-primary" : "font-medium"}`}
+                            title={basename(f.path)}
+                          >
                             {basename(f.path)}
                           </div>
                           <div className="text-xs text-muted-foreground">{formatSize(f.size)}</div>
