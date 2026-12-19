@@ -3,6 +3,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist"
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url"
 import { Button } from "@/components/ui/button"
+import { Slider } from "@/components/ui/slider"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 
 GlobalWorkerOptions.workerSrc = workerUrl
@@ -191,7 +192,20 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
           </Button>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+      <div className="space-y-2">
+        {total > 1 && (
+          <div className={`px-2 ${rtl ? "-scale-x-100" : ""}`}>
+            <Slider
+              aria-label="ページ"
+              min={0}
+              max={total - 1}
+              step={1}
+              value={[start]}
+              onValueChange={(v) => setPage(Array.isArray(v) ? v[0] : v)}
+            />
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="min-w-0 truncate">
           {source.kind === "pdf" ? source.name : source.items[start]?.name} · {label}
         </span>
@@ -200,6 +214,7 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
           {toggle(rtl, "右開き", () => setRtl(!rtl))}
           {toggle(cover, "表紙単独", () => setCover(!cover), !spread)}
           <Button variant="outline" size="xs" onClick={onClose}>閉じる</Button>
+        </div>
         </div>
       </div>
     </>
