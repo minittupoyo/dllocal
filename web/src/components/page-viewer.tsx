@@ -40,7 +40,7 @@ function useSize() {
   return [ref, size] as const
 }
 
-function PdfCanvas({ pdf, n }: { pdf: PDFDocumentProxy; n: number }) {
+function PdfCanvas({ pdf, n, pos }: { pdf: PDFDocumentProxy; n: number; pos: string }) {
   const [ref, size] = useSize()
   useEffect(() => {
     if (!size || !size.w || !size.h) return
@@ -54,8 +54,7 @@ function PdfCanvas({ pdf, n }: { pdf: PDFDocumentProxy; n: number }) {
       const canvas = document.createElement("canvas")
       canvas.width = Math.floor(viewport.width)
       canvas.height = Math.floor(viewport.height)
-      canvas.style.width = `${canvas.width / dpr}px`
-      canvas.style.height = `${canvas.height / dpr}px`
+      canvas.className = `size-full object-contain ${pos}`
       const task = page.render({ canvas, viewport })
       cancel = () => task.cancel()
       task.promise.then(() => !dead && ref.current?.replaceChildren(canvas), () => {})
@@ -64,8 +63,8 @@ function PdfCanvas({ pdf, n }: { pdf: PDFDocumentProxy; n: number }) {
       dead = true
       cancel?.()
     }
-  }, [pdf, n, size, ref])
-  return <div ref={ref} className="flex size-full items-center justify-[inherit]" />
+  }, [pdf, n, size, ref, pos])
+  return <div ref={ref} className="size-full" />
 }
 
 function Reader({ source, onClose }: { source: PageSource; onClose: () => void }) {
@@ -140,16 +139,17 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
   const slot = (p: number, i: number) => {
     // pages sit against the centre gutter in a spread
     const gutter = alone ? "justify-center" : (i === 0) === rtl ? "justify-start" : "justify-end"
+    const pos = alone ? "" : gutter === "justify-start" ? "object-left" : "object-right"
     return (
       <div key={p} className={`flex min-w-0 flex-1 items-center ${gutter}`}>
         {source.kind === "images" ? (
           <img
             src={source.items[p].src}
             alt={source.items[p].name}
-            className={`size-full object-contain ${alone ? "" : gutter === "justify-start" ? "object-left" : "object-right"}`}
+            className={`size-full object-contain ${pos}`}
           />
         ) : (
-          pdf && <PdfCanvas pdf={pdf} n={p + 1} />
+          pdf && <PdfCanvas pdf={pdf} n={p + 1} pos={pos} />
         )}
       </div>
     )
