@@ -67,6 +67,9 @@ func (a *App) authenticated(r *http.Request) bool {
 	if a.password == "" {
 		return true
 	}
+	if tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		return a.validToken(strings.TrimSpace(tok))
+	}
 	c, err := r.Cookie("session")
 	return err == nil && a.validToken(c.Value)
 }
@@ -190,7 +193,8 @@ func isHTTPS(r *http.Request) bool {
 
 func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Password string `json:"password"`
+		Password   string `json:"password"`
+		IssueToken bool   `json:"issue_token"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil {
 		fail(w, http.StatusUnprocessableEntity, "invalid body")
@@ -208,11 +212,17 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.limiter.reset(ip)
+	token := a.makeToken()
 	http.SetCookie(w, &http.Cookie{
-		Name: "session", Value: a.makeToken(), Path: "/", MaxAge: sessionSeconds,
+		Name: "session", Value: token, Path: "/", MaxAge: sessionSeconds,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r),
 	})
-	writeJSON(w, 200, map[string]bool{"ok": true})
+	resp := map[string]any{"ok": true}
+	if body.IssueToken {
+		resp["token"] = token
+		resp["expires_in"] = sessionSeconds
+	}
+	writeJSON(w, 200, resp)
 }
 
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
