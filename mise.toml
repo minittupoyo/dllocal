@@ -1,0 +1,24 @@
+[tools]
+go = "1.26"
+node = "22"
+
+[env]
+DATA_DIR = "{{config_root}}/data"
+STATIC_DIR = "{{config_root}}/web/dist"
+
+[tasks.server]
+description = "バックエンド起動(:8000)"
+dir = "server"
+run = "go run ."
+
+[tasks.web]
+description = "フロントエンド開発サーバー(:5173)"
+dir = "web"
+run = "npm run dev"
+
+[tasks.check]
+description = "go vet + フロントのlint/build"
+run = [
+  "cd server && go vet ./...",
+  "cd web && npm run lint && npm run build",
+]
