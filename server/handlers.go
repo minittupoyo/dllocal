@@ -53,6 +53,11 @@ func (a *App) routes() http.Handler {
 	mux.Handle("PATCH /api/works/{id}", a.withWork(a.patchWork))
 	mux.Handle("POST /api/works/{id}/refresh", a.withWork(a.refresh))
 	mux.Handle("DELETE /api/works/{id}", a.withWork(a.deleteWork))
+	mux.Handle("GET /api/works/{id}/tracks", a.withWork(a.tracksH))
+	mux.Handle("GET /api/works/{id}/progress", a.withWork(a.getProgressH))
+	mux.Handle("PUT /api/works/{id}/progress", a.withWork(a.putProgressH))
+	mux.Handle("DELETE /api/works/{id}/progress", a.withWork(a.deleteProgressH))
+	mux.HandleFunc("GET /api/progress", a.recentProgressH)
 	mux.Handle("/library/", http.StripPrefix("/library/", http.FileServer(noListFS{http.Dir(a.lib)})))
 	mux.Handle("/", gzipMW(http.HandlerFunc(a.spa)))
 	return recoverMW(accessLog(a.requireAuth(mux)))
@@ -97,8 +102,8 @@ type fileEntry struct {
 	Size int64  `json:"size"`
 }
 
-func (a *App) getWorkH(w http.ResponseWriter, r *http.Request, work Work) {
-	base := filepath.Join(a.lib, "w"+itoa(work.ID))
+func (a *App) workFiles(id int64) []fileEntry {
+	base := filepath.Join(a.lib, "w"+itoa(id))
 	files := []fileEntry{}
 	filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || d.Name() == ".cover.jpg" {
@@ -111,6 +116,11 @@ func (a *App) getWorkH(w http.ResponseWriter, r *http.Request, work Work) {
 		return nil
 	})
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	return files
+}
+
+func (a *App) getWorkH(w http.ResponseWriter, r *http.Request, work Work) {
+	files := a.workFiles(work.ID)
 	writeJSON(w, 200, struct {
 		Work
 		Files []fileEntry `json:"files"`
@@ -168,6 +178,7 @@ func (a *App) refresh(w http.ResponseWriter, r *http.Request, work Work) {
 func (a *App) deleteWork(w http.ResponseWriter, r *http.Request, work Work) {
 	os.RemoveAll(filepath.Join(a.lib, "w"+itoa(work.ID)))
 	a.db.Exec("DELETE FROM works WHERE id=?", work.ID)
+	a.db.Exec("DELETE FROM progress WHERE work_id=?", work.ID)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 

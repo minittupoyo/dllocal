@@ -51,6 +51,12 @@ func openDB(dataDir string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS progress (
+		work_id INTEGER NOT NULL, path TEXT NOT NULL, position REAL NOT NULL,
+		duration REAL, updated_at TEXT NOT NULL, PRIMARY KEY (work_id, path))`)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := db.Query("PRAGMA table_info(works)")
 	if err != nil {
 		return nil, err
