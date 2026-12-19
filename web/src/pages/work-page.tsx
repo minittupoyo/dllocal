@@ -5,6 +5,7 @@ import {
   DownloadIcon,
   ExternalLinkIcon,
   FileIcon,
+  FileTextIcon,
   FilmIcon,
   FolderIcon,
   HeadphonesIcon,
@@ -20,6 +21,7 @@ import {
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { toast } from "sonner"
 import { MediaViewer, type ViewItem } from "@/components/media-viewer"
+import { TextViewer } from "@/components/text-viewer"
 import { HeaderActions } from "@/components/header-actions"
 import {
   AlertDialog,
@@ -73,7 +75,7 @@ const roleOrder = (r: string) => {
   const i = Object.keys(ROLES).indexOf(r)
   return i < 0 ? 99 : i
 }
-const KIND_ICON = { audio: MusicIcon, video: FilmIcon, image: ImageIcon, other: FileIcon }
+const KIND_ICON = { audio: MusicIcon, video: FilmIcon, image: ImageIcon, text: FileTextIcon, other: FileIcon }
 
 export default function WorkPage() {
   const id = Number(useParams().id)
@@ -87,6 +89,7 @@ export default function WorkPage() {
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [textFile, setTextFile] = useState<string | null>(null)
   const [revealed, setRevealed] = useState(false)
   const blurCover = useBlur(work?.age ?? null) && !revealed
   const [viewer, setViewer] = useState<{ kind: "image" | "video"; index: number } | null>(null)
@@ -151,6 +154,7 @@ export default function WorkPage() {
   function open(f: F) {
     if (f.kind === "audio") playFrom(f.path)
     else if (f.kind === "image") setViewer({ kind: "image", index: images.findIndex((i) => i.name === f.path) })
+    else if (f.kind === "text") setTextFile(f.path)
     else if (f.kind === "video") setViewer({ kind: "video", index: videos.findIndex((i) => i.name === f.path) })
   }
 
@@ -434,6 +438,12 @@ export default function WorkPage() {
           }
         />
       )}
+      <TextViewer
+        src={textFile ? url(textFile) : null}
+        name={textFile ?? ""}
+        size={files.find((f) => f.path === textFile)?.size ?? 0}
+        onClose={() => setTextFile(null)}
+      />
       <MediaViewer
         items={viewer?.kind === "video" ? videos : images}
         index={viewer?.index ?? null}
