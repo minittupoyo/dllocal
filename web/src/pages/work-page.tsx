@@ -22,7 +22,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { toast } from "sonner"
 import { MediaViewer, type ViewItem } from "@/components/media-viewer"
 import { TextViewer } from "@/components/text-viewer"
-import { HeaderActions } from "@/components/header-actions"
+import { AppHeader } from "@/components/app-header"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -57,7 +57,7 @@ import { useLibrary } from "@/lib/library"
 import { basename, dirname, fileUrl, kindOf, naturalCompare, stripExt, type Kind } from "@/lib/media"
 import { usePlayer, type Track } from "@/lib/player"
 import { BLUR_CLASS, useBlur } from "@/lib/settings"
-import { LIBRARY_STATE_KEY } from "@/pages/library-page"
+import { libraryHref } from "@/lib/nav"
 
 type F = { path: string; size: number; kind: Kind }
 const ROLES: Record<string, string> = {
@@ -160,7 +160,7 @@ export default function WorkPage() {
 
   const goDir = (d: string) =>
     setParams(d ? { dir: d } : {})
-  const backTo = "/?" + (sessionStorage.getItem(LIBRARY_STATE_KEY) ?? "")
+  const backTo = libraryHref()
   const filterLink = (q: string) => `/?q=${encodeURIComponent(q)}`
 
   async function run(fn: () => Promise<unknown>, success: string) {
@@ -184,16 +184,14 @@ export default function WorkPage() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl items-center gap-2 px-4 py-3">
-          <Button variant="ghost" render={<Link to={backTo} />}>
-            <ChevronLeftIcon /> 戻る
-          </Button>
-          <div className="ml-auto flex items-center"><HeaderActions /></div>
-        </div>
-      </header>
+      <AppHeader stickyOnMobile>
+        <Button variant="ghost" className="-ml-1 max-sm:order-first max-sm:-mr-1" aria-label="戻る" render={<Link to={backTo} />}>
+          <ChevronLeftIcon />
+          <span className="max-sm:hidden">戻る</span>
+        </Button>
+      </AppHeader>
 
-      <main className="mx-auto max-w-4xl space-y-4 px-4 py-6">
+      <main className="mx-auto max-w-7xl space-y-4 px-3 py-4 sm:px-4 sm:py-6">
         {missing ? (
           <p className="py-20 text-center text-muted-foreground">作品が見つかりません</p>
         ) : !work ? (
@@ -312,6 +310,7 @@ export default function WorkPage() {
               </div>
             </section>
 
+            <div className={sameMaker.length > 0 ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start" : ""}>
             <section className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
               <nav className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b px-4 py-2.5 text-sm" aria-label="パンくず">
                 <button
@@ -401,7 +400,7 @@ export default function WorkPage() {
             </section>
 
             {sameMaker.length > 0 && (
-              <section className="pt-4">
+              <section className="pt-4 lg:pt-0">
                 <h2 className="mb-2 text-sm font-semibold">このサークルの作品一覧</h2>
                 <ul className="divide-y overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
                   {sameMaker.map((w) => (
@@ -418,6 +417,7 @@ export default function WorkPage() {
                 </ul>
               </section>
             )}
+            </div>
           </>
         )}
       </main>

@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { FolderInputIcon, LibraryBigIcon, SearchIcon, UploadIcon, XIcon } from "lucide-react"
+import { SearchIcon, UploadIcon, XIcon } from "lucide-react"
 import { useSearchParams } from "react-router"
-import { HeaderActions } from "@/components/header-actions"
-import { Button } from "@/components/ui/button"
+import { AppHeader } from "@/components/app-header"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { WorkCard, WorkCardSkeleton } from "@/components/work-card"
 import type { Work } from "@/lib/api"
 import { useLibrary } from "@/lib/library"
+import { LIBRARY_STATE_KEY } from "@/lib/nav"
 
 const SORTS = [
   { value: "added", label: "追加順" },
@@ -24,11 +24,10 @@ const AGES = [
 const typeOf = (w: Work) => w.work_type || "未分類"
 const cmp = (a: string | null, b: string | null) => (a ?? "").localeCompare(b ?? "", "ja")
 
-export const LIBRARY_STATE_KEY = "library.search"
 const SCROLL_KEY = "library.scroll"
 
 export default function LibraryPage() {
-  const { works, scan, pickFiles } = useLibrary()
+  const { works, pickFiles } = useLibrary()
   const [params, setParams] = useSearchParams()
   const query = params.get("q") ?? ""
   const sort = params.get("sort") ?? "added"
@@ -106,12 +105,7 @@ export default function LibraryPage() {
 
   return (
     <>
-      <header className="top-0 z-30 border-b bg-background/80 backdrop-blur sm:sticky">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
-          <div className="mr-2 flex items-center gap-2 font-semibold max-sm:order-1">
-            <LibraryBigIcon className="size-5" />
-            DLlocal
-          </div>
+      <AppHeader>
           <div className="relative order-3 w-full sm:order-none sm:w-auto sm:min-w-48 sm:max-w-md sm:flex-1">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -156,19 +150,7 @@ export default function LibraryPage() {
               {SORTS.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
             </SelectContent>
           </Select>
-          <div className="ml-auto flex items-center gap-1 sm:gap-2 max-sm:order-2">
-            <Button variant="outline" onClick={scan} title="data/inbox 内のzipを取り込む">
-              <FolderInputIcon />
-              <span className="hidden sm:inline">inbox取込</span>
-            </Button>
-            <Button onClick={pickFiles}>
-              <UploadIcon />
-              <span className="hidden sm:inline">zipを追加</span>
-            </Button>
-            <HeaderActions />
-          </div>
-        </div>
-      </header>
+      </AppHeader>
 
       <main className="mx-auto max-w-7xl px-3 py-4 sm:px-4 sm:py-6">
         {types.length > 1 || type ? (
