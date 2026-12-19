@@ -358,7 +358,7 @@ export default function WorkPage() {
                     </div>
                     <div>{work.release_date && `${work.release_date} 発売 · `}{formatSize(work.size)}</div>
                   </div>
-                  <div className="flex w-full gap-2 sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
+                  <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
                     {images.length > 0 && (
                       <Button variant="outline" onClick={() => setViewer({ kind: "image", index: 0 })}>
                         <ImageIcon /> 画像を見る

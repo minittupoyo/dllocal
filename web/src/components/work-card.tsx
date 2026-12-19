@@ -32,7 +32,6 @@ export function WorkCard({ work }: { work: Work }) {
         <div className="line-clamp-2 text-sm leading-snug font-medium">{work.title}</div>
         <div className="truncate text-xs text-muted-foreground">{work.maker ?? "メタデータなし"}</div>
         <div className="mt-auto flex items-center gap-1.5 pt-1 text-xs text-muted-foreground">
-          {work.product_id && <span className="font-mono">{work.product_id}</span>}
           {work.work_type && <Badge variant="secondary">{work.work_type}</Badge>}
         </div>
       </div>
