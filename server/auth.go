@@ -20,7 +20,7 @@ import (
 
 const sessionSeconds = 30 * 86400
 
-var publicAPI = map[string]bool{"/api/login": true, "/api/logout": true, "/api/session": true, "/api/version": true}
+var publicAPI = map[string]bool{"/api/login": true, "/api/logout": true, "/api/session": true, "/api/version": true, "/api/openapi.json": true}
 
 // sessionKey is derived from the secret and the password, so changing the
 // password invalidates existing sessions.

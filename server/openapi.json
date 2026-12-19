@@ -1,0 +1,2196 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DLlocal API",
+    "version": "1",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "description": "DLlocalのHTTP APIです。Web版とスマホアプリの両方から使います。\n\n- 認証はCookie(Web)か `Authorization: Bearer <token>`(アプリ)です。`/library/` のファイル取得も同じです\n- エラーは `{\"detail\": \"...\"}` 形式で返します\n- 日時はUTCのISO 8601(`2026-12-19T04:46:14.531Z`)です。ただし `added_at` は取り込み時の形式のままです"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "認証",
+      "description": "ログインとトークン、バージョン確認"
+    },
+    {
+      "name": "作品",
+      "description": "作品の一覧・詳細・編集と、お気に入りなどの状態"
+    },
+    {
+      "name": "再生",
+      "description": "音声トラックと再生位置"
+    },
+    {
+      "name": "コレクション",
+      "description": "作品をまとめた自分用のリスト"
+    },
+    {
+      "name": "同期",
+      "description": "アプリのローカルキャッシュ向けの差分取得"
+    },
+    {
+      "name": "取り込み",
+      "description": "アーカイブのアップロードとinboxの取り込み"
+    },
+    {
+      "name": "ファイル",
+      "description": "作品ファイルの配信"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    },
+    {
+      "cookie": []
+    }
+  ],
+  "paths": {
+    "/api/version": {
+      "get": {
+        "tags": [
+          "認証"
+        ],
+        "summary": "サーバーのバージョン",
+        "operationId": "getVersion",
+        "description": "ログイン前に互換性を確認するために使います。`api_version` は互換性のない変更で上がります。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string",
+                      "examples": [
+                        "1.0.0",
+                        "dev-8954ee4"
+                      ]
+                    },
+                    "api_version": {
+                      "type": "integer",
+                      "examples": [
+                        1
+                      ]
+                    },
+                    "auth_required": {
+                      "type": "boolean",
+                      "description": "falseならパスワード未設定で認証なし"
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "api_version",
+                    "auth_required"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "tags": [
+          "認証"
+        ],
+        "summary": "このAPI仕様(OpenAPI 3.1)",
+        "operationId": "getOpenAPI",
+        "description": "クライアントコードの自動生成に使えます。Webでは `/docs` で閲覧できます。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/login": {
+      "post": {
+        "tags": [
+          "認証"
+        ],
+        "summary": "ログイン",
+        "operationId": "login",
+        "description": "成功するとセッションCookieを設定します。`issue_token: true` を送るとBearerトークンも返します(アプリ向け)。同じIPから5分間に5回失敗すると429になります。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string"
+                  },
+                  "issue_token": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "token": {
+                      "type": "string",
+                      "description": "issue_token指定時のみ"
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "description": "秒。issue_token指定時のみ",
+                      "examples": [
+                        2592000
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "パスワードが違う",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "試行回数超過",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/logout": {
+      "post": {
+        "tags": [
+          "認証"
+        ],
+        "summary": "ログアウト",
+        "operationId": "logout",
+        "description": "セッションCookieを削除します。トークンはサーバー側で無効化できません(期限切れまで有効)。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/session": {
+      "get": {
+        "tags": [
+          "認証"
+        ],
+        "summary": "ログイン状態",
+        "operationId": "getSession",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "auth_required": {
+                      "type": "boolean"
+                    },
+                    "authenticated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "auth_required",
+                    "authenticated"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/token/refresh": {
+      "post": {
+        "tags": [
+          "認証"
+        ],
+        "summary": "トークンの更新",
+        "operationId": "refreshToken",
+        "description": "有効なトークン(またはCookie)で呼ぶと、新しい30日分のトークンを返します。期限切れのトークンでは更新できません。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "examples": [
+                        2592000
+                      ]
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "expires_in"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/works": {
+      "get": {
+        "tags": [
+          "作品"
+        ],
+        "summary": "作品一覧",
+        "operationId": "listWorks",
+        "description": "総件数(ページング前)は `X-Total-Count` ヘッダで返します。`limit` を省略すると全件です。",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "タイトル・サークル・作品ID・ジャンル・クリエイターの部分一致",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "`played` は最近再生した順",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "added",
+                "title",
+                "maker",
+                "release",
+                "rating",
+                "played"
+              ],
+              "default": "added"
+            }
+          },
+          {
+            "name": "maker",
+            "in": "query",
+            "required": false,
+            "description": "サークル名(完全一致)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "description": "ジャンル(完全一致)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "creator",
+            "in": "query",
+            "required": false,
+            "description": "声優などクリエイター名(完全一致、役割は問わない)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "work_type",
+            "in": "query",
+            "required": false,
+            "description": "作品形式(完全一致)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "age",
+            "in": "query",
+            "required": false,
+            "description": "年齢区分",
+            "schema": {
+              "type": "string",
+              "examples": [
+                "全年齢",
+                "R-15",
+                "R-18"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "聴取状態",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "listening",
+                "finished",
+                "on_hold"
+              ]
+            }
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "description": "お気に入りのみ",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "description": "コレクションIDで絞り込み",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "取得件数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "開始位置",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "brief",
+            "in": "query",
+            "required": false,
+            "description": "`description` を省略して軽くする",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Work"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "条件に合う総件数",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/works/{id}": {
+      "get": {
+        "tags": [
+          "作品"
+        ],
+        "summary": "作品詳細",
+        "operationId": "getWork",
+        "description": "作品情報に加え、全ファイルと所属コレクションのIDを返します。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "作品"
+        ],
+        "summary": "作品情報の編集",
+        "operationId": "updateWork",
+        "description": "指定した項目だけ更新します。空文字は未設定(null)になります(titleを除く)。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "maker": {
+                    "type": "string"
+                  },
+                  "product_id": {
+                    "type": "string",
+                    "examples": [
+                      "RJ01234567"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Work"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "作品"
+        ],
+        "summary": "作品の削除",
+        "operationId": "deleteWork",
+        "description": "展開済みファイル、再生位置、コレクション内の項目、縮小カバーも削除します。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/works/{id}/refresh": {
+      "post": {
+        "tags": [
+          "作品"
+        ],
+        "summary": "DLsiteからメタデータを再取得",
+        "operationId": "refreshWork",
+        "description": "`product_id` が必要です。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Work"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "作品IDが未設定",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/works/{id}/state": {
+      "put": {
+        "tags": [
+          "作品"
+        ],
+        "summary": "お気に入り・評価・聴取状態の更新",
+        "operationId": "updateWorkState",
+        "description": "指定した項目だけ更新します。`status` に空文字を送ると未設定に戻ります。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "favorite": {
+                    "type": "boolean"
+                  },
+                  "rating": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5,
+                    "description": "0は未評価"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "",
+                      "listening",
+                      "finished",
+                      "on_hold"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Work"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/works/{id}/cover": {
+      "get": {
+        "tags": [
+          "作品"
+        ],
+        "summary": "縮小カバー画像",
+        "operationId": "getCover",
+        "description": "幅を160/320/640のうち `w` 以上で最小のものに丸めて返します。カバーがない作品は404です。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkId"
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "required": false,
+            "description": "希望する幅(px)",
+            "schema": {
+              "type": "integer",
+              "default": 640
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JPEG画像",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/facets": {
+      "get": {
+        "tags": [
+          "作品"
+        ],
+        "summary": "絞り込み候補の件数",
+        "operationId": "getFacets",
+        "description": "絞り込みUIの候補と件数です。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "makers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Facet"
+                      }
+                    },
+                    "genres": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Facet"
+                      }
+                    },
+                    "work_types": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Facet"
+                      }
+                    },
+                    "ages": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Facet"
+                      }
+                    },
+                    "creators": {
+                      "type": "object",
+                      "description": "役割(`voice_by` など)ごと",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Facet"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "makers",
+                    "genres",
+                    "work_types",
+                    "ages",
+                    "creators"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/works/{id}/tracks": {
+      "get": {
+        "tags": [
+          "再生"
+        ],
+        "summary": "音声トラック一覧",
+        "operationId": "listTracks",
+        "description": "音声ファイルをフォルダ→ファイル名の自然順(2が10より前)で返します。同名の `.lrc` `.vtt` `.srt` `.txt` があれば `subtitle` に入ります。`url` はそのままRange付きで取得できます(オフライン保存の途中再開にも使えます)。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Track"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/works/{id}/progress": {
+      "get": {
+        "tags": [
+          "再生"
+        ],
+        "summary": "作品の再生位置",
+        "operationId": "getProgress",
+        "description": "`last` は最後に再生したトラックです。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "last": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Progress"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tracks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Progress"
+                      }
+                    }
+                  },
+                  "required": [
+                    "last",
+                    "tracks"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "再生"
+        ],
+        "summary": "再生位置の保存",
+        "operationId": "saveProgress",
+        "description": "保存済みより古い `updated_at` は無視されます(オフライン再生後の同期で新しい位置を上書きしないため)。`updated_at` を省略するとサーバーの現在時刻です。`path` は作品内に実在するファイルである必要があります。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "examples": [
+                      "mp3/01_はじめに.mp3"
+                    ]
+                  },
+                  "position": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "秒"
+                  },
+                  "duration": {
+                    "type": "number",
+                    "description": "秒"
+                  },
+                  "updated_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "再生した時刻(端末時刻)"
+                  }
+                },
+                "required": [
+                  "path",
+                  "position"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "再生"
+        ],
+        "summary": "再生位置のリセット",
+        "operationId": "deleteProgress",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkId"
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "description": "指定するとそのトラックだけ削除",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/progress": {
+      "get": {
+        "tags": [
+          "再生"
+        ],
+        "summary": "最近再生した作品",
+        "operationId": "listRecentProgress",
+        "description": "作品ごとの最新の再生位置を新しい順に返します。ホーム画面の「続きから」向けです。",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "件数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Progress"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/collections": {
+      "get": {
+        "tags": [
+          "コレクション"
+        ],
+        "summary": "コレクション一覧",
+        "operationId": "listCollections",
+        "description": "更新が新しい順です。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Collection"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "コレクション"
+        ],
+        "summary": "コレクションの作成",
+        "operationId": "createCollection",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "作成した",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/collections/{id}": {
+      "get": {
+        "tags": [
+          "コレクション"
+        ],
+        "summary": "コレクション詳細",
+        "operationId": "getCollection",
+        "description": "`works` に並び順どおりの作品(descriptionなし)が入ります。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CollectionId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "コレクション"
+        ],
+        "summary": "コレクション名の変更",
+        "operationId": "renameCollection",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CollectionId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "コレクション"
+        ],
+        "summary": "コレクションの削除",
+        "operationId": "deleteCollection",
+        "description": "作品は削除されません。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CollectionId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/collections/{id}/works": {
+      "put": {
+        "tags": [
+          "コレクション"
+        ],
+        "summary": "中身と並び順の置き換え",
+        "operationId": "setCollectionWorks",
+        "description": "重複したIDは最初の1つだけ使います。存在しない作品IDがあると422で、何も変更しません。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CollectionId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "work_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "required": [
+                  "work_ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "コレクション"
+        ],
+        "summary": "作品の追加",
+        "operationId": "addCollectionWork",
+        "description": "末尾に追加します。追加済みなら何もしません。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CollectionId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "work_id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "work_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/collections/{id}/works/{work_id}": {
+      "delete": {
+        "tags": [
+          "コレクション"
+        ],
+        "summary": "作品を外す",
+        "operationId": "removeCollectionWork",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CollectionId"
+          },
+          {
+            "name": "work_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/sync": {
+      "get": {
+        "tags": [
+          "同期"
+        ],
+        "summary": "差分同期",
+        "operationId": "sync",
+        "description": "`since` 以降に変わった作品・再生位置・コレクションと、削除されたものを返します。次回はレスポンスの `server_time` を `since` に渡してください。\n\n- `since` を省略するか90日より前を指定すると全件を返し `full: true` になります。このときクライアントは手元のデータを置き換えてください\n- 同期中の書き込みを取りこぼさないよう `server_time` は少し前倒しされるため、同じ項目が次回も返ることがあります(上書きして問題ありません)\n- 再生位置はサーバーが受け取った時刻で判定するので、他端末がオフライン再生後に送った分も届きます",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "前回の `server_time`",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/upload": {
+      "post": {
+        "tags": [
+          "取り込み"
+        ],
+        "summary": "アーカイブのアップロード",
+        "operationId": "upload",
+        "description": "zip / rar / 自己解凍exeを展開して取り込みます。分割アーカイブは `/api/scan` を使ってください。ファイルごとに結果を返します。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                },
+                "required": [
+                  "files"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportResult"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/scan": {
+      "post": {
+        "tags": [
+          "取り込み"
+        ],
+        "summary": "inboxの取り込み開始",
+        "operationId": "startScan",
+        "description": "`data/inbox/` 内のアーカイブをバックグラウンドで取り込みます。成功したファイルは削除されます。進捗は `GET /api/scan` で取得します。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "取り込み"
+        ],
+        "summary": "inbox取り込みの進捗",
+        "operationId": "getScan",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/library/w{id}/{path}": {
+      "get": {
+        "tags": [
+          "ファイル"
+        ],
+        "summary": "作品ファイルの取得",
+        "operationId": "getFile",
+        "description": "作品内のファイルをそのまま返します。Rangeリクエスト(シーク・途中再開)と `If-Modified-Since` に対応します。`path` はセグメントごとにURLエンコードしてください。トラック一覧の `url` をそのまま使えます。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "description": "作品内の相対パス",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ファイル本体"
+          },
+          "206": {
+            "description": "Range指定時の部分レスポンス"
+          },
+          "404": {
+            "description": "ファイルがない"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "`POST /api/login` に `issue_token: true` で取得。30日有効"
+      },
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session"
+      }
+    },
+    "parameters": {
+      "WorkId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "作品ID",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "CollectionId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "コレクションID",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "未認証",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "見つからない",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Invalid": {
+        "description": "リクエストが不正",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "日本語のエラーメッセージ"
+          }
+        },
+        "required": [
+          "detail"
+        ]
+      },
+      "Ok": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "Work": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "examples": [
+              "RJ01234567"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "maker": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "サークル"
+          },
+          "work_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "examples": [
+              "ボイス・ASMR"
+            ]
+          },
+          "age": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "examples": [
+              "全年齢",
+              "R-15",
+              "R-18"
+            ]
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "creators": {
+            "type": "object",
+            "description": "役割→名前。役割は `voice_by` `scenario_by` `illust_by` `music_by` `created_by` など",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "examples": [
+              {
+                "voice_by": [
+                  "山田花子"
+                ]
+              }
+            ]
+          },
+          "release_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "YYYY-MM-DD"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`brief=1` では常にnull"
+          },
+          "cover": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "カバーのファイル名(内部用)"
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "元サイズのカバー。縮小版は `/api/works/{id}/cover`"
+          },
+          "source_file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "取り込んだアーカイブ名"
+          },
+          "size": {
+            "type": "integer",
+            "description": "展開後の合計バイト数"
+          },
+          "meta_fetched": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "DLsiteのメタデータ取得済みなら1"
+          },
+          "added_at": {
+            "type": "string"
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "listening",
+              "finished",
+              "on_hold",
+              null
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "product_id",
+          "title",
+          "maker",
+          "work_type",
+          "age",
+          "genres",
+          "creators",
+          "release_date",
+          "description",
+          "cover",
+          "cover_url",
+          "source_file",
+          "size",
+          "meta_fetched",
+          "added_at",
+          "favorite",
+          "rating",
+          "status",
+          "updated_at"
+        ]
+      },
+      "WorkDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Work"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "size"
+                  ]
+                }
+              },
+              "collection_ids": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            },
+            "required": [
+              "files",
+              "collection_ids"
+            ]
+          }
+        ]
+      },
+      "Track": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "作品内の相対パス"
+          },
+          "dir": {
+            "type": "string",
+            "description": "フォルダ(直下なら空文字)"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "mime": {
+            "type": "string",
+            "examples": [
+              "audio/mpeg"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "examples": [
+              "/library/w1/mp3/01%20intro.mp3"
+            ]
+          },
+          "subtitle": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "url"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "dir",
+          "name",
+          "size",
+          "mime",
+          "url",
+          "subtitle"
+        ]
+      },
+      "Progress": {
+        "type": "object",
+        "properties": {
+          "work_id": {
+            "type": "integer",
+            "description": "`/api/progress` と `/api/sync` でのみ"
+          },
+          "path": {
+            "type": "string"
+          },
+          "position": {
+            "type": "number",
+            "description": "秒"
+          },
+          "duration": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "秒"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "再生した時刻"
+          }
+        },
+        "required": [
+          "path",
+          "position",
+          "duration",
+          "updated_at"
+        ]
+      },
+      "Collection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "先頭のカバー付き作品のカバー"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "works": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Work"
+            },
+            "description": "詳細取得時のみ"
+          },
+          "work_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "同期時のみ。並び順どおり"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "count",
+          "cover_url",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "Facet": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ]
+      },
+      "SyncResponse": {
+        "type": "object",
+        "properties": {
+          "server_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "full": {
+            "type": "boolean"
+          },
+          "works": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Work"
+            }
+          },
+          "progress": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Progress"
+            }
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Collection"
+            }
+          },
+          "deleted": {
+            "type": "object",
+            "properties": {
+              "works": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "collections": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "progress": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "work_id": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "work_id",
+                    "path"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "works",
+              "collections",
+              "progress"
+            ]
+          }
+        },
+        "required": [
+          "server_time",
+          "full",
+          "works",
+          "progress",
+          "collections",
+          "deleted"
+        ]
+      },
+      "ImportResult": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "work": {
+            "$ref": "#/components/schemas/Work"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ScanStatus": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "processing",
+                    "done",
+                    "error"
+                  ]
+                },
+                "progress": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "status",
+                "progress"
+              ]
+            }
+          }
+        },
+        "required": [
+          "running",
+          "items"
+        ]
+      }
+    }
+  }
+}

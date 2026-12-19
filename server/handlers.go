@@ -46,6 +46,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/logout", a.logout)
 	mux.HandleFunc("GET /api/session", a.session)
 	mux.HandleFunc("GET /api/version", a.versionH)
+	mux.Handle("GET /api/openapi.json", gzipMW(http.HandlerFunc(a.openapiH)))
 	mux.HandleFunc("POST /api/token/refresh", a.refreshToken)
 	mux.HandleFunc("POST /api/upload", a.upload)
 	mux.HandleFunc("POST /api/scan", a.startScan)
