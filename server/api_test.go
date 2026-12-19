@@ -151,3 +151,36 @@ func TestClientIP(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionAndRefresh(t *testing.T) {
+	a := newTestApp(t)
+	h := a.routes()
+	rec := do(t, h, "GET", "/api/version", "", nil)
+	var v struct {
+		Version      string
+		APIVersion   int  `json:"api_version"`
+		AuthRequired bool `json:"auth_required"`
+	}
+	json.Unmarshal(rec.Body.Bytes(), &v)
+	if rec.Code != 200 || v.APIVersion != apiVersion || !v.AuthRequired || v.Version == "" {
+		t.Fatalf("version: %d %s", rec.Code, rec.Body)
+	}
+
+	if rec := do(t, h, "POST", "/api/token/refresh", "", nil); rec.Code != 401 {
+		t.Fatalf("refresh without auth: %d", rec.Code)
+	}
+	// An expired token must not be refreshable.
+	exp := "1." + a.sign("1")
+	if rec := do(t, h, "POST", "/api/token/refresh", exp, nil); rec.Code != 401 {
+		t.Fatalf("refresh with expired token: %d", rec.Code)
+	}
+	rec = do(t, h, "POST", "/api/token/refresh", login(t, a), nil)
+	var r struct {
+		Token     string
+		ExpiresIn int `json:"expires_in"`
+	}
+	json.Unmarshal(rec.Body.Bytes(), &r)
+	if rec.Code != 200 || !a.validToken(r.Token) || r.ExpiresIn != sessionSeconds {
+		t.Fatalf("refresh: %d %s", rec.Code, rec.Body)
+	}
+}

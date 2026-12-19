@@ -10,7 +10,8 @@ WORKDIR /src
 COPY server/go.mod server/go.sum ./
 RUN go mod download
 COPY server .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /dllocal .
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /dllocal .
 
 FROM gcr.io/distroless/static-debian12
 COPY --from=server /dllocal /dllocal

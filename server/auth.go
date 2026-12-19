@@ -20,7 +20,7 @@ import (
 
 const sessionSeconds = 30 * 86400
 
-var publicAPI = map[string]bool{"/api/login": true, "/api/logout": true, "/api/session": true}
+var publicAPI = map[string]bool{"/api/login": true, "/api/logout": true, "/api/session": true, "/api/version": true}
 
 // sessionKey is derived from the secret and the password, so changing the
 // password invalidates existing sessions.
@@ -228,6 +228,11 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: "session", Path: "/", MaxAge: -1, HttpOnly: true})
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// refreshToken issues a new token to an already authenticated client, extending its expiry.
+func (a *App) refreshToken(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]any{"token": a.makeToken(), "expires_in": sessionSeconds})
 }
 
 func (a *App) session(w http.ResponseWriter, r *http.Request) {
