@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { HeartIcon, PencilIcon, SearchIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react"
+import { HeartIcon, SearchIcon, UploadIcon, XIcon } from "lucide-react"
 import { useSearchParams } from "react-router"
-import { toast } from "sonner"
+import { CollectionHeader } from "@/components/collection-header"
 import { ContinueShelf } from "@/components/continue-shelf"
-import { Button } from "@/components/ui/button"
 import { AppHeader } from "@/components/app-header"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -32,7 +31,7 @@ const cmp = (a: string | null, b: string | null) => (a ?? "").localeCompare(b ??
 const SCROLL_KEY = "library.scroll"
 
 export default function LibraryPage() {
-  const { works, pickFiles, collections, reloadCollections, recent, reloadRecent } = useLibrary()
+  const { works, pickFiles, collections, recent, reloadRecent } = useLibrary()
   const [params, setParams] = useSearchParams()
   const query = params.get("q") ?? ""
   const sort = params.get("sort") ?? "added"
@@ -116,19 +115,6 @@ export default function LibraryPage() {
   const played = useMemo(() => new Map(recent.map((p) => [p.work_id!, p.updated_at])), [recent])
   const filtering = !!(query || fav || col || type || age !== "all")
 
-  async function renameCollection() {
-    const name = prompt("コレクション名", collection!.name)?.trim()
-    if (!name) return
-    await api.renameCollection(col, name).catch((e) => toast.error(e.message))
-    reloadCollections()
-  }
-  async function deleteCollection() {
-    if (!confirm(`コレクション「${collection!.name}」を削除しますか？(作品は削除されません)`)) return
-    await api.deleteCollection(col).catch((e) => toast.error(e.message))
-    set("col", "")
-    reloadCollections()
-  }
-
   const visible = useMemo(() => {
     const list = type ? matched.filter((w) => typeOf(w) === type) : [...matched]
     const by: Record<string, (a: Work, b: Work) => number> = {
@@ -206,17 +192,7 @@ export default function LibraryPage() {
 
       <main className="mx-auto max-w-7xl px-3 py-4 sm:px-4 sm:py-6">
         {!filtering && works && works.length > 0 && <ContinueShelf works={works} recent={recent} />}
-        {collection && (
-          <div className="mb-4 flex items-center gap-2">
-            <h2 className="text-base font-semibold">{collection.name}</h2>
-            <Button variant="ghost" size="icon-sm" aria-label="コレクション名を変更" onClick={renameCollection}>
-              <PencilIcon />
-            </Button>
-            <Button variant="ghost" size="icon-sm" aria-label="コレクションを削除" onClick={deleteCollection}>
-              <Trash2Icon />
-            </Button>
-          </div>
-        )}
+        {collection && <CollectionHeader collection={collection} onDeleted={() => set("col", "")} />}
         <div className="-mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
           <button
             type="button"
