@@ -11,7 +11,7 @@ import {
 import { UploadIcon } from "lucide-react"
 import { toast } from "sonner"
 import { UploadQueue, type UploadItem } from "@/components/upload-queue"
-import { api, uploadFile, type Work } from "@/lib/api"
+import { api, uploadFile, type ScanStatus, type Work } from "@/lib/api"
 import { usePlayer } from "@/lib/player"
 
 type Library = {
@@ -28,6 +28,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [works, setWorks] = useState<Work[] | null>(null)
   const [uploads, setUploads] = useState<UploadItem[]>([])
   const [dragging, setDragging] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  const lastDone = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
   const hasPlayer = !!usePlayer().track
 
@@ -99,16 +101,60 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     }
   }, [upload])
 
+  const applyScan = useCallback(
+    (s: ScanStatus) => {
+      setUploads((u) => [
+        ...u.filter((i) => !i.id.startsWith("scan:")),
+        ...s.items.map((it) => ({
+          id: `scan:${it.name}`,
+          name: it.name,
+          status: it.status,
+          progress: it.progress,
+          message: it.message,
+        })),
+      ])
+      const finished = s.items.filter((i) => i.status === "done" || i.status === "error").length
+      if (finished !== lastDone.current) {
+        lastDone.current = finished
+        reload()
+      }
+      return s.running
+    },
+    [reload],
+  )
+
   const scan = useCallback(async () => {
     try {
-      const r = await api.scan()
-      if (!r.length) return void toast("inbox にzipがありません")
-      r.forEach((x) => (x.error ? toast.error(`${x.name}: ${x.error}`) : toast.success(`追加: ${x.work!.title}`)))
-      reload()
+      const s = await api.scan()
+      if (!s.items.length) return void toast("inbox にzipがありません")
+      lastDone.current = 0
+      if (applyScan(s)) setScanning(true)
     } catch (e) {
       toast.error((e as Error).message)
     }
-  }, [reload])
+  }, [applyScan])
+
+  useEffect(() => {
+    api.scanStatus().then((s) => s.running && applyScan(s) && setScanning(true)).catch(() => {})
+  }, [applyScan])
+
+  useEffect(() => {
+    if (!scanning) return
+    const t = setInterval(async () => {
+      try {
+        const s = await api.scanStatus()
+        if (!applyScan(s)) {
+          setScanning(false)
+          const ok = s.items.filter((i) => i.status === "done").length
+          const ng = s.items.filter((i) => i.status === "error").length
+          toast[ng ? "warning" : "success"](`inbox取り込み完了: ${ok}件成功${ng ? `、${ng}件失敗` : ""}`)
+        }
+      } catch {
+        setScanning(false)
+      }
+    }, 1000)
+    return () => clearInterval(t)
+  }, [scanning, applyScan])
 
   const value = useMemo(
     () => ({ works, reload, scan, pickFiles: () => fileInput.current?.click() }),

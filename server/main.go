@@ -27,6 +27,7 @@ type App struct {
 	key      []byte
 	client   *http.Client
 	limiter  loginLimiter
+	scan     scanJob
 }
 
 func env(key, def string) string {

@@ -56,8 +56,32 @@ func openZip(path string) (*zip.ReadCloser, error) {
 	return zr, nil
 }
 
-func extract(zr *zip.ReadCloser, dest string) (int64, error) {
-	var total int64
+// progressWriter reports bytes written, throttled by the caller's callback.
+type progressWriter struct {
+	w      io.Writer
+	onData func(n int)
+}
+
+func (p progressWriter) Write(b []byte) (int, error) {
+	n, err := p.w.Write(b)
+	p.onData(n)
+	return n, err
+}
+
+func extract(zr *zip.ReadCloser, dest string, report func(float64, string)) (int64, error) {
+	var total, written int64
+	var all uint64
+	for _, f := range zr.File {
+		all += f.UncompressedSize64
+	}
+	lastReport := time.Now()
+	onData := func(n int) {
+		written += int64(n)
+		if report != nil && all > 0 && time.Since(lastReport) > 200*time.Millisecond {
+			lastReport = time.Now()
+			report(float64(written)/float64(all), "展開中")
+		}
+	}
 	buf := make([]byte, 1<<20)
 	for _, f := range zr.File {
 		name := strings.ReplaceAll(entryName(f), "\\", "/")
@@ -82,7 +106,7 @@ func extract(zr *zip.ReadCloser, dest string) (int64, error) {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return total, err
 		}
-		if err := writeEntry(f, target, buf); err != nil {
+		if err := writeEntry(f, target, buf, onData); err != nil {
 			return total, err
 		}
 		total += int64(f.UncompressedSize64)
@@ -90,7 +114,7 @@ func extract(zr *zip.ReadCloser, dest string) (int64, error) {
 	return total, nil
 }
 
-func writeEntry(f *zip.File, target string, buf []byte) error {
+func writeEntry(f *zip.File, target string, buf []byte, onData func(int)) error {
 	src, err := f.Open()
 	if err != nil {
 		return err
@@ -100,14 +124,14 @@ func writeEntry(f *zip.File, target string, buf []byte) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.CopyBuffer(out, src, buf); err != nil {
+	if _, err := io.CopyBuffer(progressWriter{out, onData}, src, buf); err != nil {
 		out.Close()
 		return err
 	}
 	return out.Close()
 }
 
-func (a *App) importZip(zipPath, displayName string) (Work, error) {
+func (a *App) importZip(zipPath, displayName string, report func(float64, string)) (Work, error) {
 	zr, err := openZip(zipPath)
 	if err != nil {
 		return Work{}, &apiErr{http.StatusBadRequest, displayName + ": zipファイルではありません"}
@@ -136,7 +160,7 @@ func (a *App) importZip(zipPath, displayName string) (Work, error) {
 	}
 	id, _ := res.LastInsertId()
 	dest := filepath.Join(a.lib, "w"+itoa(id))
-	size, err := extract(zr, dest)
+	size, err := extract(zr, dest, report)
 	if err != nil {
 		os.RemoveAll(dest)
 		a.db.Exec("DELETE FROM works WHERE id=?", id)
@@ -144,6 +168,9 @@ func (a *App) importZip(zipPath, displayName string) (Work, error) {
 	}
 	a.db.Exec("UPDATE works SET size=? WHERE id=?", size, id)
 	if pid != "" {
+		if report != nil {
+			report(1, "メタデータ取得中")
+		}
 		a.applyMeta(id, pid)
 	}
 	return a.getWork(id)

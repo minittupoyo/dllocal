@@ -46,7 +46,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/logout", a.logout)
 	mux.HandleFunc("GET /api/session", a.session)
 	mux.HandleFunc("POST /api/upload", a.upload)
-	mux.HandleFunc("POST /api/scan", a.scan)
+	mux.HandleFunc("POST /api/scan", a.startScan)
+	mux.HandleFunc("GET /api/scan", a.scanStatus)
 	mux.Handle("GET /api/works", gzipMW(http.HandlerFunc(a.listWorksH)))
 	mux.Handle("GET /api/works/{id}", gzipMW(a.withWork(a.getWorkH)))
 	mux.Handle("PATCH /api/works/{id}", a.withWork(a.patchWork))
@@ -166,7 +167,7 @@ type importResult struct {
 }
 
 func (a *App) importOne(zipPath, name string) importResult {
-	work, err := a.importZip(zipPath, name)
+	work, err := a.importZip(zipPath, name, nil)
 	if err != nil {
 		if e, ok := err.(*apiErr); ok {
 			return importResult{Name: name, Error: e.Msg}
@@ -210,20 +211,6 @@ func (a *App) saveAndImport(part *multipart.Part) importResult {
 		return importResult{Name: name, Error: "アップロードに失敗しました: " + err.Error()}
 	}
 	return a.importOne(tmp.Name(), name)
-}
-
-func (a *App) scan(w http.ResponseWriter, r *http.Request) {
-	files, _ := filepath.Glob(filepath.Join(a.inbox, "*.zip"))
-	sort.Strings(files)
-	results := []importResult{}
-	for _, f := range files {
-		res := a.importOne(f, filepath.Base(f))
-		if res.Error == "" {
-			os.Remove(f)
-		}
-		results = append(results, res)
-	}
-	writeJSON(w, 200, results)
 }
 
 // spa serves the built frontend, falling back to index.html for client routes.

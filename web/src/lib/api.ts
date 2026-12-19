@@ -17,6 +17,13 @@ export type Work = {
 }
 
 export type WorkDetail = Work & { files: { path: string; size: number }[] }
+export type ScanItem = {
+  name: string
+  status: "pending" | "processing" | "done" | "error"
+  progress: number
+  message?: string
+}
+export type ScanStatus = { running: boolean; items: ScanItem[] }
 export type ImportResult = { name: string; work?: Work; error?: string }
 
 export const UNAUTHORIZED = "auth:unauthorized"
@@ -45,7 +52,8 @@ export const api = {
     request<Work>(`/api/works/${id}`, json("PATCH", body)),
   refresh: (id: number) => request<Work>(`/api/works/${id}/refresh`, { method: "POST" }),
   remove: (id: number) => request<{ ok: boolean }>(`/api/works/${id}`, { method: "DELETE" }),
-  scan: () => request<ImportResult[]>("/api/scan", { method: "POST" }),
+  scan: () => request<ScanStatus>("/api/scan", { method: "POST" }),
+  scanStatus: () => request<ScanStatus>("/api/scan"),
 }
 
 export function uploadFile(
