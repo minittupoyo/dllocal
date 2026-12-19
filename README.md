@@ -3,6 +3,8 @@
 DLsiteからダウンロードしたzipを展開・管理するローカルライブラリ。
 
 ```
+cp docker-compose.example.yml docker-compose.yml   # 初回のみ(docker-compose.yml はgit管理外)
+cp .env.example .env                                # DLLOCAL_PASSWORD を設定
 docker compose up -d --build
 ```
 
