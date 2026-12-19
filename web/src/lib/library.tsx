@@ -44,8 +44,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const upload = useCallback(
     async (list: FileList | File[]) => {
-      const files = [...list].filter((f) => /\.(zip|rar|exe)$/i.test(f.name))
-      if (!files.length) return void toast.error("zip/rar/exeファイルを選択してください")
+      const all = [...list]
+      const volumes = all.filter((f) => /\.part0*(?:[2-9]|\d{2,})\.rar$|\.r\d{2}$/i.test(f.name))
+      if (volumes.length) toast.warning("分割アーカイブの続きは取り込めません。分割ファイルは data/inbox/ に置いて取り込んでください")
+      const files = all.filter((f) => /\.(zip|rar|exe)$/i.test(f.name) && !volumes.includes(f))
+      if (!files.length) {
+        if (!volumes.length) toast.error("zip/rar/exeファイルを選択してください")
+        return
+      }
       const items = files.map((f, n) => ({
         id: `${Date.now()}-${n}`,
         name: f.name,

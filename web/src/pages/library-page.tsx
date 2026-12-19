@@ -177,6 +177,7 @@ export default function LibraryPage() {
             <UploadIcon className="size-8" />
             <span className="text-base font-medium text-foreground">zip/rar/自己解凍exeをドロップして追加</span>
             <span className="text-sm">DLsiteからダウンロードしたアーカイブを展開し、メタデータを自動取得します</span>
+            <span className="text-xs">分割アーカイブは data/inbox/ に置いて「inbox取込」してください</span>
           </button>
         ) : visible.length === 0 ? (
           <p className="py-20 text-center text-muted-foreground">該当する作品がありません</p>
