@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { SearchIcon, UploadIcon, XIcon } from "lucide-react"
+import { HeartIcon, PencilIcon, SearchIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react"
 import { useSearchParams } from "react-router"
+import { toast } from "sonner"
+import { ContinueShelf } from "@/components/continue-shelf"
+import { Button } from "@/components/ui/button"
 import { AppHeader } from "@/components/app-header"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { WorkCard, WorkCardSkeleton } from "@/components/work-card"
-import type { Work } from "@/lib/api"
+import { api, type Work } from "@/lib/api"
 import { useLibrary } from "@/lib/library"
 import { LIBRARY_STATE_KEY } from "@/lib/nav"
 
@@ -14,6 +17,8 @@ const SORTS = [
   { value: "title", label: "タイトル" },
   { value: "maker", label: "サークル" },
   { value: "release", label: "販売日" },
+  { value: "rating", label: "評価" },
+  { value: "played", label: "最近聴いた" },
 ]
 const AGES = [
   { value: "all", label: "すべて" },
@@ -27,12 +32,26 @@ const cmp = (a: string | null, b: string | null) => (a ?? "").localeCompare(b ??
 const SCROLL_KEY = "library.scroll"
 
 export default function LibraryPage() {
-  const { works, pickFiles } = useLibrary()
+  const { works, pickFiles, collections, reloadCollections, recent, reloadRecent } = useLibrary()
   const [params, setParams] = useSearchParams()
   const query = params.get("q") ?? ""
   const sort = params.get("sort") ?? "added"
   const age = params.get("age") ?? "all"
   const type = params.get("type") ?? ""
+  const fav = params.get("fav") === "1"
+  const col = Number(params.get("col") ?? 0)
+  const collection = collections.find((c) => c.id === col)
+  const [colData, setColData] = useState<{ id: number; ids: Set<number> } | null>(null)
+  const colIds = colData?.id === col ? colData.ids : null
+
+  useEffect(() => void reloadRecent(), [reloadRecent])
+  useEffect(() => {
+    if (!col) return
+    api
+      .collection(col)
+      .then((c) => setColData({ id: col, ids: new Set((c.works ?? []).map((w) => w.id)) }))
+      .catch(() => setColData({ id: col, ids: new Set() }))
+  }, [col, collection?.updated_at])
   const searchInput = useRef<HTMLInputElement>(null)
   const [text, setText] = useState(query)
   const composing = useRef(false)
@@ -81,9 +100,11 @@ export default function LibraryPage() {
     return (works ?? []).filter(
       (w) =>
         (age === "all" || w.age === age) &&
+        (!fav || w.favorite) &&
+        (!col || !!colIds?.has(w.id)) &&
         (!q || [w.title, w.maker, w.product_id, ...w.genres, ...Object.values(w.creators).flat()].some((s) => s?.toLowerCase().includes(q))),
     )
-  }, [works, query, age])
+  }, [works, query, age, fav, col, colIds])
 
   const types = useMemo(() => {
     const counts = new Map<string, number>()
@@ -92,6 +113,22 @@ export default function LibraryPage() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))
   }, [matched, type])
 
+  const played = useMemo(() => new Map(recent.map((p) => [p.work_id!, p.updated_at])), [recent])
+  const filtering = !!(query || fav || col || type || age !== "all")
+
+  async function renameCollection() {
+    const name = prompt("コレクション名", collection!.name)?.trim()
+    if (!name) return
+    await api.renameCollection(col, name).catch((e) => toast.error(e.message))
+    reloadCollections()
+  }
+  async function deleteCollection() {
+    if (!confirm(`コレクション「${collection!.name}」を削除しますか？(作品は削除されません)`)) return
+    await api.deleteCollection(col).catch((e) => toast.error(e.message))
+    set("col", "")
+    reloadCollections()
+  }
+
   const visible = useMemo(() => {
     const list = type ? matched.filter((w) => typeOf(w) === type) : [...matched]
     const by: Record<string, (a: Work, b: Work) => number> = {
@@ -99,9 +136,11 @@ export default function LibraryPage() {
       title: (a, b) => cmp(a.title, b.title),
       maker: (a, b) => cmp(a.maker, b.maker) || cmp(a.title, b.title),
       release: (a, b) => (b.release_date ?? "").localeCompare(a.release_date ?? ""),
+      rating: (a, b) => b.rating - a.rating || b.added_at.localeCompare(a.added_at),
+      played: (a, b) => (played.get(b.id) ?? "").localeCompare(played.get(a.id) ?? ""),
     }
     return list.sort(by[sort] ?? by.added)
-  }, [matched, type, sort])
+  }, [matched, type, sort, played])
 
   return (
     <>
@@ -144,6 +183,19 @@ export default function LibraryPage() {
               {AGES.map((a) => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}
             </SelectContent>
           </Select>
+          {collections.length > 0 && (
+            <Select
+              items={[{ value: "0", label: "コレクション" }, ...collections.map((c) => ({ value: String(c.id), label: c.name }))]}
+              value={String(col)}
+              onValueChange={(v) => v != null && set("col", v, "0")}
+            >
+              <SelectTrigger aria-label="コレクション" className="max-sm:order-4 max-sm:flex-1"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">すべての作品</SelectItem>
+                {collections.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
           <Select items={SORTS} value={sort} onValueChange={(v) => v && set("sort", v, "added")}>
             <SelectTrigger aria-label="並び替え" className="max-sm:order-4 max-sm:flex-1"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -153,14 +205,38 @@ export default function LibraryPage() {
       </AppHeader>
 
       <main className="mx-auto max-w-7xl px-3 py-4 sm:px-4 sm:py-6">
-        {types.length > 1 || type ? (
-          <div className="-mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="tablist" aria-label="作品タイプ">
-            <TypeChip active={!type} onClick={() => set("type", "")} label="すべて" count={matched.length} />
-            {types.map(([t, n]) => (
-              <TypeChip key={t} active={type === t} onClick={() => set("type", t)} label={t} count={n} />
-            ))}
+        {!filtering && works && works.length > 0 && <ContinueShelf works={works} recent={recent} />}
+        {collection && (
+          <div className="mb-4 flex items-center gap-2">
+            <h2 className="text-base font-semibold">{collection.name}</h2>
+            <Button variant="ghost" size="icon-sm" aria-label="コレクション名を変更" onClick={renameCollection}>
+              <PencilIcon />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="コレクションを削除" onClick={deleteCollection}>
+              <Trash2Icon />
+            </Button>
           </div>
-        ) : null}
+        )}
+        <div className="-mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          <button
+            type="button"
+            aria-pressed={fav}
+            onClick={() => set("fav", fav ? "" : "1")}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition max-sm:py-1.5 ${
+              fav ? "border-rose-500 bg-rose-500 text-white" : "hover:bg-muted"
+            }`}
+          >
+            <HeartIcon className={`size-3.5 ${fav ? "fill-current" : ""}`} /> お気に入り
+          </button>
+          {(types.length > 1 || type) && (
+            <div className="contents" role="tablist" aria-label="作品タイプ">
+              <TypeChip active={!type} onClick={() => set("type", "")} label="すべて" count={matched.length} />
+              {types.map(([t, n]) => (
+                <TypeChip key={t} active={type === t} onClick={() => set("type", t)} label={t} count={n} />
+              ))}
+            </div>
+          )}
+        </div>
         {works && (
           <p className="mb-4 text-sm text-muted-foreground">
             {visible.length === works.length ? `${works.length} 作品` : `${visible.length} / ${works.length} 作品`}

@@ -11,12 +11,17 @@ import {
 import { UploadIcon } from "lucide-react"
 import { toast } from "sonner"
 import { UploadQueue, type UploadItem } from "@/components/upload-queue"
-import { api, uploadFile, type ScanStatus, type Work } from "@/lib/api"
+import { api, uploadFile, type Collection, type Progress, type ScanStatus, type Work, type WorkState } from "@/lib/api"
 import { usePlayer } from "@/lib/player"
 
 type Library = {
   works: Work[] | null
   reload: () => Promise<void>
+  collections: Collection[]
+  reloadCollections: () => Promise<void>
+  recent: Progress[]
+  reloadRecent: () => Promise<void>
+  setWorkState: (id: number, state: WorkState) => Promise<Work | undefined>
   pickFiles: () => void
   scan: () => Promise<void>
 }
@@ -38,6 +43,27 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [],
   )
   useEffect(() => void reload(), [reload])
+
+  const [collections, setCollections] = useState<Collection[]>([])
+  const reloadCollections = useCallback(
+    () => api.collections().then(setCollections).catch((e) => void toast.error(e.message)),
+    [],
+  )
+  useEffect(() => void reloadCollections(), [reloadCollections])
+
+  const [recent, setRecent] = useState<Progress[]>([])
+  const reloadRecent = useCallback(() => api.recent(100).then(setRecent).catch(() => {}), [])
+  useEffect(() => void reloadRecent(), [reloadRecent])
+
+  const setWorkState = useCallback(async (id: number, state: WorkState) => {
+    try {
+      const w = await api.setState(id, state)
+      setWorks((ws) => ws && ws.map((x) => (x.id === id ? w : x)))
+      return w
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }, [])
 
   const patchUpload = (id: string, p: Partial<UploadItem>) =>
     setUploads((u) => u.map((i) => (i.id === id ? { ...i, ...p } : i)))
@@ -163,8 +189,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [scanning, applyScan])
 
   const value = useMemo(
-    () => ({ works, reload, scan, pickFiles: () => fileInput.current?.click() }),
-    [works, reload, scan],
+    () => ({
+      works, reload, collections, reloadCollections, recent, reloadRecent, setWorkState, scan,
+      pickFiles: () => fileInput.current?.click(),
+    }),
+    [works, reload, collections, reloadCollections, recent, reloadRecent, setWorkState, scan],
   )
 
   return (

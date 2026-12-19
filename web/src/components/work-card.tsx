@@ -1,4 +1,4 @@
-import { ImageOffIcon } from "lucide-react"
+import { HeartIcon, ImageOffIcon } from "lucide-react"
 import { Link } from "react-router"
 import { Badge } from "@/components/ui/badge"
 import type { Work } from "@/lib/api"
@@ -13,11 +13,14 @@ export function WorkCard({ work }: { work: Work }) {
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-muted">
         {work.cover_url ? (
-          <img src={work.cover_url} alt="" loading="lazy" className={`size-full object-cover ${blur ? BLUR_CLASS : ""}`} />
+          <img src={`/api/works/${work.id}/cover?w=320`} alt="" loading="lazy" className={`size-full object-cover ${blur ? BLUR_CLASS : ""}`} />
         ) : (
           <div className="grid size-full place-items-center text-muted-foreground">
             <ImageOffIcon className="size-6" />
           </div>
+        )}
+        {work.favorite && (
+          <HeartIcon aria-label="お気に入り" className="absolute top-2 right-2 size-5 fill-rose-500 text-white drop-shadow" />
         )}
         {work.age && work.age !== "全年齢" && (
           <Badge variant="destructive" className="absolute top-2 left-2">

@@ -14,9 +14,27 @@ export type Work = {
   size: number
   meta_fetched: number
   added_at: string
+  favorite: boolean
+  rating: number
+  status: WorkStatus | null
+  updated_at: string
 }
 
-export type WorkDetail = Work & { files: { path: string; size: number }[] }
+export type WorkStatus = "listening" | "finished" | "on_hold"
+export type WorkState = { favorite?: boolean; rating?: number; status?: WorkStatus | "" }
+export type Progress = { work_id?: number; path: string; position: number; duration: number | null; updated_at: string }
+export type WorkProgress = { last: Progress | null; tracks: Progress[] }
+export type Collection = {
+  id: number
+  name: string
+  count: number
+  cover_url: string | null
+  created_at: string
+  updated_at: string
+  works?: Work[]
+}
+
+export type WorkDetail = Work & { files: { path: string; size: number }[]; collection_ids: number[] }
 export type ScanItem = {
   name: string
   status: "pending" | "processing" | "done" | "error"
@@ -52,6 +70,24 @@ export const api = {
     request<Work>(`/api/works/${id}`, json("PATCH", body)),
   refresh: (id: number) => request<Work>(`/api/works/${id}/refresh`, { method: "POST" }),
   remove: (id: number) => request<{ ok: boolean }>(`/api/works/${id}`, { method: "DELETE" }),
+  setState: (id: number, body: WorkState) => request<Work>(`/api/works/${id}/state`, json("PUT", body)),
+  progress: (id: number) => request<WorkProgress>(`/api/works/${id}/progress`),
+  saveProgress: (
+    id: number,
+    body: { path: string; position: number; duration?: number; updated_at?: string },
+    keepalive = false,
+  ) =>
+    request<Progress>(`/api/works/${id}/progress`, { ...json("PUT", body), keepalive }),
+  recent: (limit = 20) => request<Progress[]>(`/api/progress?limit=${limit}`),
+  collections: () => request<Collection[]>("/api/collections"),
+  collection: (id: number) => request<Collection>(`/api/collections/${id}`),
+  createCollection: (name: string) => request<Collection>("/api/collections", json("POST", { name })),
+  renameCollection: (id: number, name: string) => request<Collection>(`/api/collections/${id}`, json("PATCH", { name })),
+  deleteCollection: (id: number) => request<{ ok: boolean }>(`/api/collections/${id}`, { method: "DELETE" }),
+  addToCollection: (id: number, workId: number) =>
+    request<Collection>(`/api/collections/${id}/works`, json("POST", { work_id: workId })),
+  removeFromCollection: (id: number, workId: number) =>
+    request<Collection>(`/api/collections/${id}/works/${workId}`, { method: "DELETE" }),
   scan: () => request<ScanStatus>("/api/scan", { method: "POST" }),
   scanStatus: () => request<ScanStatus>("/api/scan"),
 }

@@ -9,9 +9,20 @@ import {
   type ReactNode,
 } from "react"
 import { toast } from "sonner"
+import { api } from "@/lib/api"
 import { shouldBlur } from "@/lib/settings"
 
-export type Track = { src: string; title: string; work: string; cover: string | null; age: string | null }
+/** `workId`/`path` enable server-side progress; `start` is the saved position to resume from. */
+export type Track = {
+  src: string
+  title: string
+  work: string
+  cover: string | null
+  age: string | null
+  workId?: number
+  path?: string
+  start?: number
+}
 export type LoopMode = "off" | "all" | "one"
 
 type Player = {
@@ -58,6 +69,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const track = queue[index]
   const lastSave = useRef(0)
   const resumeAt = useRef(0)
+  // Positions saved this session, newer than the `start` the queue was built with.
+  const saved = useRef(new Map<string, number>())
+
+  const save = useCallback((t: Track | undefined, keepalive = false) => {
+    const a = audio.current!
+    if (!t || t.workId == null || !t.path || !a.src || !isFinite(a.currentTime)) return
+    const position = a.ended ? a.duration : a.currentTime
+    saved.current.set(t.src, position)
+    lastSave.current = Date.now()
+    api
+      .saveProgress(
+        t.workId,
+        { path: t.path, position, duration: isFinite(a.duration) ? a.duration : undefined, updated_at: new Date().toISOString() },
+        keepalive,
+      )
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     const a = audio.current!
@@ -66,10 +94,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       a.load()
       return
     }
-    resumeAt.current = num(`player.pos:${track.src}`, 0)
+    resumeAt.current = saved.current.get(track.src) ?? track.start ?? 0
     a.src = track.src
     a.play().catch(() => {})
+    return () => save(track)
   }, [track?.src]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const onHide = () => !audio.current!.paused && save(track, true)
+    addEventListener("pagehide", onHide)
+    return () => removeEventListener("pagehide", onHide)
+  }, [track, save])
 
   useEffect(() => {
     audio.current!.volume = volume
@@ -170,14 +205,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           ref={audio}
           preload="metadata"
           onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
+          onPause={() => {
+            setPlaying(false)
+            save(track)
+          }}
           onTimeUpdate={(e) => {
             const a = e.currentTarget
             setTime(a.currentTime)
-            if (track && Date.now() - lastSave.current > 5000) {
-              lastSave.current = Date.now()
-              localStorage.setItem(`player.pos:${track.src}`, String(a.currentTime))
-            }
+            if (!a.paused && Date.now() - lastSave.current > 10000) save(track)
           }}
           onLoadedMetadata={(e) => {
             const a = e.currentTarget
@@ -187,7 +222,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             if (p > 5 && p < a.duration - 5) a.currentTime = p
           }}
           onEnded={() => {
-            if (track) localStorage.removeItem(`player.pos:${track.src}`)
+            save(track)
             if (loop === "all" || index < queue.length - 1) next()
           }}
           onError={() => track && toast.error(`再生できません: ${track.title}`)}

@@ -8,7 +8,10 @@ import {
   FileTextIcon,
   FilmIcon,
   FolderIcon,
+  FolderPlusIcon,
   HeadphonesIcon,
+  HeartIcon,
+  StarIcon,
   ImageIcon,
   MoreHorizontalIcon,
   MusicIcon,
@@ -52,10 +55,13 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { api, dlsiteUrl, formatSize, type WorkDetail } from "@/lib/api"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { CollectionDialog } from "@/components/collection-dialog"
+import { api, dlsiteUrl, formatSize, type WorkDetail, type WorkProgress, type WorkState } from "@/lib/api"
 import { useLibrary } from "@/lib/library"
-import { basename, dirname, fileUrl, kindOf, naturalCompare, stripExt, type Kind } from "@/lib/media"
-import { usePlayer, type Track } from "@/lib/player"
+import { basename, dirname, fileUrl, formatTime, kindOf, naturalCompare, type Kind } from "@/lib/media"
+import { usePlayer } from "@/lib/player"
+import { audioIn as audioInWork, queueFrom, resumePath } from "@/lib/queue"
 import { BLUR_CLASS, useBlur } from "@/lib/settings"
 import { libraryHref } from "@/lib/nav"
 
@@ -75,6 +81,12 @@ const roleOrder = (r: string) => {
   const i = Object.keys(ROLES).indexOf(r)
   return i < 0 ? 99 : i
 }
+const STATUSES = [
+  { value: "none", label: "未設定" },
+  { value: "listening", label: "聴いている" },
+  { value: "finished", label: "聴き終わった" },
+  { value: "on_hold", label: "保留" },
+]
 const KIND_ICON = { audio: MusicIcon, video: FilmIcon, image: ImageIcon, text: FileTextIcon, other: FileIcon }
 
 export default function WorkPage() {
@@ -82,9 +94,11 @@ export default function WorkPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const dir = params.get("dir") ?? ""
-  const { works, reload } = useLibrary()
+  const { works, reload, setWorkState } = useLibrary()
   const player = usePlayer()
   const [work, setWork] = useState<WorkDetail | null>(null)
+  const [progress, setProgress] = useState<WorkProgress | null>(null)
+  const [collecting, setCollecting] = useState(false)
   const [missing, setMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -96,11 +110,15 @@ export default function WorkPage() {
 
   const fetchWork = useCallback(
     () =>
-      api.get(id).then(setWork).catch(() => setMissing(true)),
+      Promise.all([
+        api.get(id).then(setWork).catch(() => setMissing(true)),
+        api.progress(id).then(setProgress).catch(() => setProgress(null)),
+      ]),
     [id],
   )
   useEffect(() => {
     setWork(null)
+    setProgress(null)
     setMissing(false)
     setRevealed(false)
     scrollTo(0, 0)
@@ -130,26 +148,30 @@ export default function WorkPage() {
   }, [files, dir])
 
   const url = (p: string) => fileUrl(id, p)
-  const trackOf = (p: string): Track => ({
-    src: url(p),
-    title: stripExt(basename(p)),
-    work: work!.title,
-    cover: work!.cover_url,
-    age: work!.age,
-  })
-  const audioIn = (d: string) => files.filter((f) => f.kind === "audio" && dirname(f.path) === d).map((f) => f.path)
+  const audioIn = (d: string) => (work ? audioInWork(work, d) : [])
+  const resume = work ? resumePath(work, progress?.last ?? null) : null
+  const resumeAt = progress?.tracks.find((t) => t.path === resume)
   const firstAudioDir = files.find((f) => f.kind === "audio")
   const images: ViewItem[] = files.filter((f) => f.kind === "image").map((f) => ({ src: url(f.path), name: f.path, kind: "image" }))
   const videos: ViewItem[] = files.filter((f) => f.kind === "video").map((f) => ({ src: url(f.path), name: f.path, kind: "video" }))
 
   function playFrom(path: string) {
-    const list = audioIn(dirname(path))
     if (player.track?.src === url(path)) return player.toggle()
-    player.play(list.map(trackOf), list.indexOf(path))
+    const q = queueFrom(work!, path, progress?.tracks)
+    player.play(q.tracks, q.index)
   }
   function startListening() {
     const d = audioIn(dir).length ? dir : dirname(firstAudioDir!.path)
-    player.play(audioIn(d).map(trackOf), 0)
+    const q = queueFrom(work!, audioIn(d)[0])
+    player.play(q.tracks.map((t) => ({ ...t, start: 0 })), 0)
+  }
+  function continueListening() {
+    const q = queueFrom(work!, resume!, progress?.tracks)
+    player.play(q.tracks, q.index)
+  }
+  async function updateState(state: WorkState) {
+    const w = await setWorkState(id, state)
+    if (w) setWork((cur) => cur && { ...cur, ...w })
   }
   function open(f: F) {
     if (f.kind === "audio") playFrom(f.path)
@@ -218,6 +240,15 @@ export default function WorkPage() {
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <div className="flex items-start gap-2">
                   <h1 className="flex-1 text-lg leading-snug font-semibold">{work.title}</h1>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={work.favorite ? "お気に入りから外す" : "お気に入りに追加"}
+                    aria-pressed={work.favorite}
+                    onClick={() => updateState({ favorite: !work.favorite })}
+                  >
+                    <HeartIcon className={work.favorite ? "fill-rose-500 text-rose-500" : ""} />
+                  </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="メニュー" />}>
                       <MoreHorizontalIcon />
@@ -225,6 +256,9 @@ export default function WorkPage() {
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onClick={() => setEditing(true)}>
                         <PencilIcon /> 編集
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setCollecting(true)}>
+                        <FolderPlusIcon /> コレクションに追加
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         disabled={!work.product_id || busy}
@@ -283,6 +317,19 @@ export default function WorkPage() {
                     ))}
                   </div>
                 )}
+                <div className="flex flex-wrap items-center gap-3">
+                  <Rating value={work.rating} onChange={(rating) => updateState({ rating })} />
+                  <Select
+                    items={STATUSES}
+                    value={work.status ?? "none"}
+                    onValueChange={(v) => v && updateState({ status: v === "none" ? "" : (v as WorkState["status"]) })}
+                  >
+                    <SelectTrigger size="sm" aria-label="聴取状態"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {STATUSES.map((st) => <SelectItem key={st.value} value={st.value}>{st.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
                 {work.description && (
                   <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{work.description}</p>
                 )}
@@ -301,8 +348,16 @@ export default function WorkPage() {
                       </Button>
                     )}
                     {firstAudioDir && (
-                      <Button onClick={startListening}>
+                      <Button variant={resume ? "outline" : "default"} onClick={startListening}>
                         <HeadphonesIcon /> はじめから聴く
+                      </Button>
+                    )}
+                    {resume && (
+                      <Button onClick={continueListening} title={resume}>
+                        <PlayIcon /> 続きから聴く
+                        {resumeAt && resumeAt.position > 5 && (
+                          <span className="text-xs opacity-80">{formatTime(resumeAt.position)}</span>
+                        )}
                       </Button>
                     )}
                   </div>
@@ -438,6 +493,15 @@ export default function WorkPage() {
           }
         />
       )}
+      {work && (
+        <CollectionDialog
+          open={collecting}
+          workId={id}
+          memberOf={work.collection_ids}
+          onClose={() => setCollecting(false)}
+          onChange={(ids) => setWork((cur) => cur && { ...cur, collection_ids: ids })}
+        />
+      )}
       <TextViewer
         src={textFile ? url(textFile) : null}
         name={textFile ?? ""}
@@ -476,6 +540,26 @@ export default function WorkPage() {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+function Rating({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <div className="flex" role="radiogroup" aria-label="評価">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          role="radio"
+          aria-checked={value === n}
+          aria-label={`${n}つ星`}
+          onClick={() => onChange(value === n ? 0 : n)}
+          className="p-0.5 text-amber-400 hover:scale-110"
+        >
+          <StarIcon className={`size-4 ${n <= value ? "fill-current" : "text-muted-foreground/40"}`} />
+        </button>
+      ))}
+    </div>
   )
 }
 
