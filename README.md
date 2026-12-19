@@ -61,6 +61,7 @@ mise run check    # go vet + go test + lint + ビルド
 | `GET/PATCH/DELETE /api/collections/{id}` | 詳細(作品一覧付き)・改名・削除 |
 | `PUT /api/collections/{id}/works` | `{work_ids}` で中身と並び順を置き換え |
 | `POST /api/collections/{id}/works`、`DELETE /api/collections/{id}/works/{work_id}` | 作品の追加・削除 |
+| `GET /api/sync?since=` | `since` 以降に変わった作品・再生位置・コレクションと、削除されたものを返す。次回は `server_time` を `since` に渡す。`since` なし、または90日より前なら全件(`full: true`) |
 
 ## ライセンス
 
