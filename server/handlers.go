@@ -59,11 +59,22 @@ func (a *App) routes() http.Handler {
 }
 
 func (a *App) listWorksH(w http.ResponseWriter, r *http.Request) {
-	works, err := a.listWorks(r.URL.Query().Get("q"), r.URL.Query().Get("sort"))
+	v := r.URL.Query()
+	q := listQuery{
+		Search: v.Get("q"), Sort: v.Get("sort"), Maker: v.Get("maker"), Genre: v.Get("genre"),
+		Creator: v.Get("creator"), WorkType: v.Get("work_type"), Age: v.Get("age"),
+		Brief: v.Get("brief") == "1",
+	}
+	q.Limit, _ = strconv.Atoi(v.Get("limit"))
+	q.Limit = min(max(q.Limit, 0), 500)
+	q.Offset, _ = strconv.Atoi(v.Get("offset"))
+	q.Offset = max(q.Offset, 0)
+	works, total, err := a.listWorks(q)
 	if err != nil {
 		failErr(w, err)
 		return
 	}
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
 	writeJSON(w, 200, works)
 }
 

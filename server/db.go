@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -116,32 +117,86 @@ func (a *App) getWork(id int64) (Work, error) {
 	return scanWork(a.db.QueryRow("SELECT "+cols+" FROM works WHERE id=?", id))
 }
 
-func (a *App) listWorks(search, sort string) ([]Work, error) {
+type listQuery struct {
+	Search, Sort, Maker, Genre, Creator, WorkType, Age string
+	Limit, Offset                                      int
+	Brief                                              bool
+}
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func likePat(s string) string { return "%" + likeEscaper.Replace(s) + "%" }
+
+// jsonLikePat matches s as a whole element of a JSON-encoded column.
+func jsonLikePat(s string) string {
+	b, _ := json.Marshal(s)
+	return likePat(string(b))
+}
+
+func (a *App) listWorks(q listQuery) ([]Work, int, error) {
 	order := map[string]string{
 		"added":   "added_at DESC",
 		"title":   "title COLLATE NOCASE",
 		"maker":   "maker COLLATE NOCASE, title",
 		"release": "release_date DESC",
-	}[sort]
+	}[q.Sort]
 	if order == "" {
 		order = "added_at DESC"
 	}
-	like := "%" + search + "%"
-	rows, err := a.db.Query(`SELECT `+cols+` FROM works WHERE title LIKE ? OR maker LIKE ? OR product_id LIKE ?
-		OR genres LIKE ? OR creators LIKE ? ORDER BY `+order, like, like, like, like, like)
+	var conds []string
+	var args []any
+	if q.Search != "" {
+		conds = append(conds, `(title LIKE ? ESCAPE '\' OR maker LIKE ? ESCAPE '\' OR product_id LIKE ? ESCAPE '\'
+			OR genres LIKE ? ESCAPE '\' OR creators LIKE ? ESCAPE '\')`)
+		p := likePat(q.Search)
+		args = append(args, p, p, p, p, p)
+	}
+	for _, f := range []struct{ col, v string }{
+		{"maker", q.Maker}, {"work_type", q.WorkType}, {"age", q.Age},
+	} {
+		if f.v != "" {
+			conds = append(conds, f.col+" = ?")
+			args = append(args, f.v)
+		}
+	}
+	if q.Genre != "" {
+		conds = append(conds, `genres LIKE ? ESCAPE '\'`)
+		args = append(args, jsonLikePat(q.Genre))
+	}
+	if q.Creator != "" {
+		conds = append(conds, `creators LIKE ? ESCAPE '\'`)
+		args = append(args, jsonLikePat(q.Creator))
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
+	}
+	var total int
+	if err := a.db.QueryRow("SELECT COUNT(*) FROM works"+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	sqlStr := "SELECT " + cols + " FROM works" + where + " ORDER BY " + order + ", id DESC"
+	if q.Limit > 0 {
+		sqlStr += " LIMIT ? OFFSET ?"
+		args = append(args, q.Limit, q.Offset)
+	}
+	rows, err := a.db.Query(sqlStr, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 	works := []Work{}
 	for rows.Next() {
 		w, err := scanWork(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
+		}
+		if q.Brief {
+			w.Description = nil
 		}
 		works = append(works, w)
 	}
-	return works, rows.Err()
+	return works, total, rows.Err()
 }
 
 // backfillCreators fills creators for works fetched before that column existed.
