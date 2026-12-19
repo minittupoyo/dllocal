@@ -16,9 +16,14 @@ description = "フロントエンド開発サーバー(:5173)"
 dir = "web"
 run = "npm run dev"
 
+[tasks.openapi]
+description = "scripts/gen-openapi.py から server/openapi.json を生成"
+run = "python3 scripts/gen-openapi.py"
+
 [tasks.check]
-description = "go vet + go test + フロントのlint/build"
+description = "OpenAPI仕様の生成漏れ確認 + go vet + go test + フロントのlint/build"
 run = [
+  "python3 scripts/gen-openapi.py --check",
   "cd server && go vet ./... && go test ./...",
   "cd web && npm run lint && npm run build",
 ]

@@ -31,7 +31,8 @@ http://localhost:8000 を開き、アーカイブをドロップするとアッ�
 mise install
 mise run server   # バックエンド(http://localhost:8000)
 mise run web      # フロントエンド(http://localhost:5173、/api は8000へプロキシ)
-mise run check    # go vet + go test + lint + ビルド
+mise run openapi  # API仕様(server/openapi.json)を再生成
+mise run check    # API仕様の確認 + go vet + go test + lint + ビルド
 ```
 
 バックエンドは単一のGoバイナリ(SQLiteは純Goの `modernc.org/sqlite`)で、Dockerイメージは `distroless/static` ベースです。コンテナはrootで起動して `data/` の所有者を直したあと、UID/GID 1000(`PUID`/`PGID`で変更可)に降格します。
@@ -46,7 +47,7 @@ mise run check    # go vet + go test + lint + ビルド
 
 APIドキュメントはWeb版の設定メニュー「APIドキュメント」(`/docs`)で見られます。仕様はOpenAPI 3.1で `server/openapi.json` にあり、`/api/openapi.json` から取得してクライアントコードの生成にも使えます。
 
-APIを追加・変更したら `server/openapi.json` も更新してください。登録されているルートと仕様の食い違いは `go test` で検出されます。
+仕様は `scripts/gen-openapi.py`(Python 3、標準ライブラリのみ)から生成します。APIを追加・変更したらこのスクリプトを編集して `mise run openapi` を実行してください。`mise run check` は、JSONの再生成漏れと、登録されているルートと仕様の食い違いを検出します。
 
 ## ライセンス
 
