@@ -1,0 +1,32 @@
+# DLlocal
+
+DLsiteからダウンロードしたzipを展開・管理するローカルライブラリ。
+
+```
+docker compose up -d --build
+```
+
+http://localhost:8000 を開き、zipをドロップするとアップロード・展開され、ファイル名の作品ID(RJxxxxxx等)からDLsiteのメタデータとカバー画像を自動取得します。
+
+- 大きなファイルは `data/inbox/` に置き「inbox取込」で取り込めます(成功したzipは削除)
+- データは `data/` に保存されます(`library/` 展開先、`library.db` メタデータ)
+- ファイル名にIDがない場合は作品ID欄に入力して「DLsiteから再取得」
+- 認証なし。LAN内・ローカル専用で使ってください
+
+## 開発
+
+```
+# バックエンド(Go 1.26+、http://localhost:8000)
+cd server && DATA_DIR=../data STATIC_DIR=../web/dist go run .
+
+# フロントエンド(http://localhost:5173、/api は8000へプロキシ)
+cd web && npm i && npm run dev
+```
+
+バックエンドは単一のGoバイナリ(SQLiteは純Goの `modernc.org/sqlite`)で、Dockerイメージは `distroless/static` ベースです。コンテナはrootで起動して `data/` の所有者を直したあと、UID/GID 1000(`PUID`/`PGID`で変更可)に降格します。
+
+フロントエンドはVite + React + TypeScript + Tailwind CSS v4 + shadcn/ui(Base UI)です。コンポーネントは `npx shadcn@latest add <name>` で追加できます。
+
+## 認証
+
+`.env` の `DLLOCAL_PASSWORD` でログインパスワードを設定します(`.env.example` 参照、未設定だと `docker compose` が起動しません)。ログインは30日有効なCookieで、5分間に5回失敗すると一時的にロックされます。パスワードを変えると既存のセッションは無効になります。HTTPSのリバースプロキシ経由なら `X-Forwarded-Proto` を渡すとCookieにSecureが付きます。

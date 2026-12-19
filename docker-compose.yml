@@ -1,0 +1,10 @@
+services:
+  dllocal:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DLLOCAL_PASSWORD: ${DLLOCAL_PASSWORD:?.env に DLLOCAL_PASSWORD を設定してください}
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

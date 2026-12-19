@@ -1,0 +1,143 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import { UploadIcon } from "lucide-react"
+import { toast } from "sonner"
+import { UploadQueue, type UploadItem } from "@/components/upload-queue"
+import { api, uploadFile, type Work } from "@/lib/api"
+import { usePlayer } from "@/lib/player"
+
+type Library = {
+  works: Work[] | null
+  reload: () => Promise<void>
+  pickFiles: () => void
+  scan: () => Promise<void>
+}
+
+const Ctx = createContext<Library | null>(null)
+export const useLibrary = () => useContext(Ctx)!
+
+export function LibraryProvider({ children }: { children: ReactNode }) {
+  const [works, setWorks] = useState<Work[] | null>(null)
+  const [uploads, setUploads] = useState<UploadItem[]>([])
+  const [dragging, setDragging] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const hasPlayer = !!usePlayer().track
+
+  const reload = useCallback(
+    () => api.list().then(setWorks).catch((e) => void toast.error(e.message)),
+    [],
+  )
+  useEffect(() => void reload(), [reload])
+
+  const patchUpload = (id: string, p: Partial<UploadItem>) =>
+    setUploads((u) => u.map((i) => (i.id === id ? { ...i, ...p } : i)))
+
+  const upload = useCallback(
+    async (list: FileList | File[]) => {
+      const files = [...list].filter((f) => /\.zip$/i.test(f.name))
+      if (!files.length) return void toast.error("zipファイルを選択してください")
+      const items = files.map((f, n) => ({
+        id: `${Date.now()}-${n}`,
+        name: f.name,
+        status: "uploading" as const,
+        progress: 0,
+      }))
+      setUploads((u) => [...u.filter((i) => i.status === "uploading" || i.status === "processing"), ...items])
+      for (const [n, f] of files.entries()) {
+        const id = items[n].id
+        try {
+          const r = await uploadFile(
+            f,
+            (p) => patchUpload(id, { progress: p }),
+            () => patchUpload(id, { status: "processing" }),
+          )
+          if (r.error) patchUpload(id, { status: "error", message: r.error })
+          else
+            patchUpload(id, {
+              status: "done",
+              message: r.work?.meta_fetched ? r.work.title : "メタデータ未取得(作品IDを設定してください)",
+            })
+        } catch (e) {
+          patchUpload(id, { status: "error", message: (e as Error).message })
+        }
+        await reload()
+      }
+    },
+    [reload],
+  )
+
+  useEffect(() => {
+    let depth = 0
+    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files")
+    const enter = (e: DragEvent) => hasFiles(e) && (e.preventDefault(), depth++, setDragging(true))
+    const leave = (e: DragEvent) => hasFiles(e) && --depth <= 0 && ((depth = 0), setDragging(false))
+    const over = (e: DragEvent) => hasFiles(e) && e.preventDefault()
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth = 0
+      setDragging(false)
+      upload(e.dataTransfer!.files)
+    }
+    addEventListener("dragenter", enter)
+    addEventListener("dragleave", leave)
+    addEventListener("dragover", over)
+    addEventListener("drop", drop)
+    return () => {
+      removeEventListener("dragenter", enter)
+      removeEventListener("dragleave", leave)
+      removeEventListener("dragover", over)
+      removeEventListener("drop", drop)
+    }
+  }, [upload])
+
+  const scan = useCallback(async () => {
+    try {
+      const r = await api.scan()
+      if (!r.length) return void toast("inbox にzipがありません")
+      r.forEach((x) => (x.error ? toast.error(`${x.name}: ${x.error}`) : toast.success(`追加: ${x.work!.title}`)))
+      reload()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }, [reload])
+
+  const value = useMemo(
+    () => ({ works, reload, scan, pickFiles: () => fileInput.current?.click() }),
+    [works, reload, scan],
+  )
+
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".zip"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files) upload(e.target.files)
+          e.target.value = ""
+        }}
+      />
+      <UploadQueue items={uploads} onDismiss={() => setUploads([])} raised={hasPlayer} />
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/80 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-primary p-16 text-lg font-medium">
+            <UploadIcon className="size-10" />
+            ここにzipをドロップ
+          </div>
+        </div>
+      )}
+    </Ctx.Provider>
+  )
+}
