@@ -29,7 +29,7 @@ export function MediaViewer({ items, index, onIndex }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onIndex(null)}>
-      <DialogContent className="h-[92svh] grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 sm:max-w-[min(96vw,1400px)]">
+      <DialogContent className="h-[92svh] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-2 overflow-hidden p-2 sm:max-w-[min(96vw,1400px)]">
         <DialogTitle className="sr-only">{item?.name}</DialogTitle>
         <DialogDescription className="sr-only">動画ビューア</DialogDescription>
         {item && (

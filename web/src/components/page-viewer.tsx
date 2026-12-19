@@ -209,7 +209,7 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
         <span className="min-w-0 truncate">
           {source.kind === "pdf" ? source.name : source.items[start]?.name} · {label}
         </span>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {toggle(layout === "spread", "見開き", () => setLayout(layout === "spread" ? "single" : "spread"))}
           {toggle(rtl, "右開き", () => setRtl(!rtl))}
           {toggle(cover, "表紙単独", () => setCover(!cover), !spread)}
@@ -224,7 +224,7 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
 export function PageViewer({ source, onClose }: { source: PageSource | null; onClose: () => void }) {
   return (
     <Dialog open={source != null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="h-[96svh] grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 sm:max-w-[min(98vw,1800px)]">
+      <DialogContent className="h-[96svh] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-2 overflow-hidden p-2 sm:max-w-[min(98vw,1800px)]">
         <DialogTitle className="sr-only">{source?.kind === "pdf" ? source.name : "ページビューア"}</DialogTitle>
         <DialogDescription className="sr-only">見開き対応のページビューア</DialogDescription>
         {source && <Reader source={source} onClose={onClose} />}
