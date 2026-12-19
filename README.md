@@ -42,27 +42,11 @@ mise run check    # go vet + go test + lint + ビルド
 
 `.env` の `DLLOCAL_PASSWORD` でログインパスワードを設定します(`.env.example` 参照、未設定だと `docker compose` が起動しません)。ログインは30日有効なCookieで、5分間に5回失敗すると一時的にロックされます。パスワードを変えると既存のセッションは無効になります。HTTPSのリバースプロキシ経由なら `X-Forwarded-Proto` を渡すとCookieにSecureが付きます。ログイン制限のIP判定には `X-Forwarded-For` を使い、信頼するプロキシは `TRUSTED_PROXIES`(IP/CIDRのカンマ区切り、省略時はループバックとプライベート帯)で指定します。
 
-## API(アプリ連携)
+## API
 
-認証はCookieのほか `Authorization: Bearer <token>` に対応しています(`/library/` も同様)。`POST /api/login` に `{"password": "...", "issue_token": true}` を送るとレスポンスに `token` が含まれます。トークンは30日有効で、期限内に `POST /api/token/refresh` を呼ぶと新しいトークン(`token`、`expires_in`)を発行します。
+APIドキュメントはWeb版の設定メニュー「APIドキュメント」(`/docs`)で見られます。仕様はOpenAPI 3.1で `server/openapi.json` にあり、`/api/openapi.json` から取得してクライアントコードの生成にも使えます。
 
-| メソッド/パス | 内容 |
-|---|---|
-| `GET /api/version` | `version` `api_version`(互換性のない変更で上がる) `auth_required`。認証不要 |
-| `GET /api/works` | `q` `sort`(`added` `title` `maker` `release` `rating` `played`) `maker` `genre` `creator` `work_type` `age` `status` `favorite=1` `collection` `limit`(最大500) `offset` `brief=1`(説明文を省略)。総件数は `X-Total-Count` ヘッダ |
-| `PUT /api/works/{id}/state` | `{favorite?, rating?(0〜5), status?("" `listening` `finished` `on_hold`)}` |
-| `GET /api/works/{id}/cover?w=` | 縮小カバー(幅160/320/640に丸める、`data/cache/thumbs` にキャッシュ) |
-| `GET /api/facets` | サークル・ジャンル・作品形式・年齢区分・クリエイター(役割別)の件数 |
-| `GET /api/works/{id}/tracks` | 音声ファイルを自然順で返す。`url` `mime` と、同名の `.lrc/.vtt/.srt/.txt` を `subtitle` に含む |
-| `GET /api/works/{id}/progress` | 再生位置。`last`(最後に再生したトラック)と `tracks`(トラックごと) |
-| `PUT /api/works/{id}/progress` | `{path, position, duration?, updated_at?}`。保存済みより古い `updated_at` は無視(オフライン同期用) |
-| `DELETE /api/works/{id}/progress` | リセット(`?path=` でトラック単位) |
-| `GET /api/progress?limit=` | 作品ごとの最新の再生位置(新しい順) |
-| `GET/POST /api/collections` | コレクション一覧・作成(`{name}`) |
-| `GET/PATCH/DELETE /api/collections/{id}` | 詳細(作品一覧付き)・改名・削除 |
-| `PUT /api/collections/{id}/works` | `{work_ids}` で中身と並び順を置き換え |
-| `POST /api/collections/{id}/works`、`DELETE /api/collections/{id}/works/{work_id}` | 作品の追加・削除 |
-| `GET /api/sync?since=` | `since` 以降に変わった作品・再生位置・コレクションと、削除されたものを返す。次回は `server_time` を `since` に渡す。`since` なし、または90日より前なら全件(`full: true`) |
+APIを追加・変更したら `server/openapi.json` も更新してください。登録されているルートと仕様の食い違いは `go test` で検出されます。
 
 ## ライセンス
 
