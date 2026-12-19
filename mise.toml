@@ -17,8 +17,8 @@ dir = "web"
 run = "npm run dev"
 
 [tasks.check]
-description = "go vet + フロントのlint/build"
+description = "go vet + go test + フロントのlint/build"
 run = [
-  "cd server && go vet ./...",
+  "cd server && go vet ./... && go test ./...",
   "cd web && npm run lint && npm run build",
 ]

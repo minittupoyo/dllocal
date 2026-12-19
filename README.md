@@ -31,7 +31,7 @@ http://localhost:8000 を開き、アーカイブをドロップするとアッ�
 mise install
 mise run server   # バックエンド(http://localhost:8000)
 mise run web      # フロントエンド(http://localhost:5173、/api は8000へプロキシ)
-mise run check    # go vet + lint + ビルド
+mise run check    # go vet + go test + lint + ビルド
 ```
 
 バックエンドは単一のGoバイナリ(SQLiteは純Goの `modernc.org/sqlite`)で、Dockerイメージは `distroless/static` ベースです。コンテナはrootで起動して `data/` の所有者を直したあと、UID/GID 1000(`PUID`/`PGID`で変更可)に降格します。
@@ -41,6 +41,19 @@ mise run check    # go vet + lint + ビルド
 ## 認証
 
 `.env` の `DLLOCAL_PASSWORD` でログインパスワードを設定します(`.env.example` 参照、未設定だと `docker compose` が起動しません)。ログインは30日有効なCookieで、5分間に5回失敗すると一時的にロックされます。パスワードを変えると既存のセッションは無効になります。HTTPSのリバースプロキシ経由なら `X-Forwarded-Proto` を渡すとCookieにSecureが付きます。ログイン制限のIP判定には `X-Forwarded-For` を使い、信頼するプロキシは `TRUSTED_PROXIES`(IP/CIDRのカンマ区切り、省略時はループバックとプライベート帯)で指定します。
+
+## API(アプリ連携)
+
+認証はCookieのほか `Authorization: Bearer <token>` に対応しています(`/library/` も同様)。`POST /api/login` に `{"password": "...", "issue_token": true}` を送るとレスポンスに `token` が含まれます。
+
+| メソッド/パス | 内容 |
+|---|---|
+| `GET /api/works` | `q` `sort` `maker` `genre` `creator` `work_type` `age` `limit`(最大500) `offset` `brief=1`(説明文を省略)。総件数は `X-Total-Count` ヘッダ |
+| `GET /api/works/{id}/tracks` | 音声ファイルを自然順で返す。`url` `mime` と、同名の `.lrc/.vtt/.srt/.txt` を `subtitle` に含む |
+| `GET /api/works/{id}/progress` | 再生位置。`last`(最後に再生したトラック)と `tracks`(トラックごと) |
+| `PUT /api/works/{id}/progress` | `{path, position, duration?, updated_at?}`。保存済みより古い `updated_at` は無視(オフライン同期用) |
+| `DELETE /api/works/{id}/progress` | リセット(`?path=` でトラック単位) |
+| `GET /api/progress?limit=` | 作品ごとの最新の再生位置(新しい順) |
 
 ## ライセンス
 
