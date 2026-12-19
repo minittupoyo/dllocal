@@ -25,12 +25,13 @@ http://localhost:8000 を開き、アーカイブをドロップするとアッ�
 
 ## 開発
 
-```
-# バックエンド(Go 1.26+、http://localhost:8000)
-cd server && DATA_DIR=../data STATIC_DIR=../web/dist go run .
+[mise](https://mise.jdx.dev/)でGo 1.26とNode 22を用意します。
 
-# フロントエンド(http://localhost:5173、/api は8000へプロキシ)
-cd web && npm i && npm run dev
+```
+mise install
+mise run server   # バックエンド(http://localhost:8000)
+mise run web      # フロントエンド(http://localhost:5173、/api は8000へプロキシ)
+mise run check    # go vet + lint + ビルド
 ```
 
 バックエンドは単一のGoバイナリ(SQLiteは純Goの `modernc.org/sqlite`)で、Dockerイメージは `distroless/static` ベースです。コンテナはrootで起動して `data/` の所有者を直したあと、UID/GID 1000(`PUID`/`PGID`で変更可)に降格します。
