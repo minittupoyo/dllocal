@@ -133,6 +133,12 @@ var migrations = []func(tx *sql.Tx) error{
 		END`)
 		return err
 	},
+	func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE TABLE track_meta (
+			work_id INTEGER NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL,
+			duration REAL, PRIMARY KEY (work_id, path))`)
+		return err
+	},
 }
 
 const sqlNow = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`

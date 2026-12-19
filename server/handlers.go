@@ -206,6 +206,7 @@ func (a *App) deleteWork(w http.ResponseWriter, r *http.Request, work Work) {
 	a.db.Exec("DELETE FROM works WHERE id=?", work.ID)
 	a.db.Exec("DELETE FROM progress WHERE work_id=?", work.ID)
 	a.db.Exec("DELETE FROM collection_items WHERE work_id=?", work.ID)
+	a.db.Exec("DELETE FROM track_meta WHERE work_id=?", work.ID)
 	a.removeThumbs(work.ID)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

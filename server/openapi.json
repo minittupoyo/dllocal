@@ -842,7 +842,7 @@
         ],
         "summary": "音声トラック一覧",
         "operationId": "listTracks",
-        "description": "音声ファイルをフォルダ→ファイル名の自然順(2が10より前)で返します。同名の `.lrc` `.vtt` `.srt` `.txt` があれば `subtitle` に入ります。`url` はそのままRange付きで取得できます(オフライン保存の途中再開にも使えます)。",
+        "description": "音声ファイルをフォルダ→ファイル名の自然順(2が10より前)で返します。同名の `.lrc` `.vtt` `.srt` `.txt` があれば `subtitle` に入ります。`duration` はmp3 / wav / flac / m4a / aac / ogg / opusに対応し、結果はキャッシュされます(初回は計算のため少し時間がかかることがあります)。`url` はそのままRange付きで取得できます(オフライン保存の途中再開にも使えます)。",
         "parameters": [
           {
             "$ref": "#/components/parameters/WorkId"
@@ -1918,6 +1918,13 @@
               "/library/w1/mp3/01%20intro.mp3"
             ]
           },
+          "duration": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "長さ(秒)。ファイルのヘッダから読み取り、読めない形式や壊れたファイルではnull"
+          },
           "subtitle": {
             "oneOf": [
               {
@@ -1948,6 +1955,7 @@
           "size",
           "mime",
           "url",
+          "duration",
           "subtitle"
         ]
       },

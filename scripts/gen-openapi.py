@@ -99,7 +99,7 @@ add("/api/facets", "get", op("作品", "絞り込み候補の件数", "絞り込
 
 # --- 再生 ---
 add("/api/works/{id}/tracks", "get", op("再生", "音声トラック一覧",
-    "音声ファイルをフォルダ→ファイル名の自然順(2が10より前)で返します。同名の `.lrc` `.vtt` `.srt` `.txt` があれば `subtitle` に入ります。`url` はそのままRange付きで取得できます(オフライン保存の途中再開にも使えます)。",
+    "音声ファイルをフォルダ→ファイル名の自然順(2が10より前)で返します。同名の `.lrc` `.vtt` `.srt` `.txt` があれば `subtitle` に入ります。`duration` はmp3 / wav / flac / m4a / aac / ogg / opusに対応し、結果はキャッシュされます(初回は計算のため少し時間がかかることがあります)。`url` はそのままRange付きで取得できます(オフライン保存の途中再開にも使えます)。",
     params=[WID], responses={"200": ok(arr(ref("Track"))), "404": E404}, opid="listTracks"))
 add("/api/works/{id}/progress", "get", op("再生", "作品の再生位置", "`last` は最後に再生したトラックです。", params=[WID],
     responses={"200": ok(obj({"last": {"oneOf": [ref("Progress"), {"type": "null"}]}, "tracks": arr(ref("Progress"))}, ["last", "tracks"])), "404": E404}, opid="getProgress"))
@@ -171,8 +171,9 @@ S["WorkDetail"] = {"allOf": [ref("Work"), obj({"files": arr(obj({"path": {"type"
     "collection_ids": arr({"type": "integer"})}, ["files", "collection_ids"])]}
 S["Track"] = obj({"path": {"type": "string", "description": "作品内の相対パス"}, "dir": {"type": "string", "description": "フォルダ(直下なら空文字)"}, "name": {"type": "string"},
     "size": {"type": "integer"}, "mime": {"type": "string", "examples": ["audio/mpeg"]}, "url": {"type": "string", "examples": ["/library/w1/mp3/01%20intro.mp3"]},
+    "duration": nul("number", description="長さ(秒)。ファイルのヘッダから読み取り、読めない形式や壊れたファイルではnull"),
     "subtitle": {"oneOf": [obj({"path": {"type": "string"}, "url": {"type": "string"}}, ["path", "url"]), {"type": "null"}]}},
-    ["path", "dir", "name", "size", "mime", "url", "subtitle"])
+    ["path", "dir", "name", "size", "mime", "url", "duration", "subtitle"])
 S["Progress"] = obj({"work_id": {"type": "integer", "description": "`/api/progress` と `/api/sync` でのみ"}, "path": {"type": "string"}, "position": {"type": "number", "description": "秒"},
     "duration": nul("number", description="秒"), "updated_at": {"type": "string", "format": "date-time", "description": "再生した時刻"}}, ["path", "position", "duration", "updated_at"])
 S["Collection"] = obj({"id": {"type": "integer"}, "name": {"type": "string"}, "count": {"type": "integer"}, "cover_url": nul("string", description="先頭のカバー付き作品のカバー"),

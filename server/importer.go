@@ -289,6 +289,7 @@ func (a *App) importArchive(path, displayName string, report func(float64, strin
 		}
 		a.applyMeta(id, pid)
 	}
+	go a.durations(id, a.workFiles(id))
 	work, err := a.getWork(id)
 	return work, ar.sources(), err
 }

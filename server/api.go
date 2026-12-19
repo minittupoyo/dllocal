@@ -30,6 +30,7 @@ type track struct {
 	Size     int64    `json:"size"`
 	MIME     string   `json:"mime"`
 	URL      string   `json:"url"`
+	Duration *float64 `json:"duration"`
 	Subtitle *fileRef `json:"subtitle"`
 }
 
@@ -103,6 +104,10 @@ func (a *App) tracksH(w http.ResponseWriter, r *http.Request, work Work) {
 			}
 		}
 		tracks = append(tracks, t)
+	}
+	durs := a.durations(work.ID, files)
+	for i := range tracks {
+		tracks[i].Duration = durs[tracks[i].Path]
 	}
 	sort.SliceStable(tracks, func(i, j int) bool {
 		if tracks[i].Dir != tracks[j].Dir {

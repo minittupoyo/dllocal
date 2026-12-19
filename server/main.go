@@ -90,6 +90,7 @@ func main() {
 	}
 	registerMimeTypes()
 	go a.backfillCreators()
+	go a.backfillDurations()
 
 	srv := &http.Server{
 		Addr:              ":" + env("PORT", "8000"),
