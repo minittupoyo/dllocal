@@ -58,6 +58,17 @@ func (a *App) routes() http.Handler {
 	mux.Handle("PUT /api/works/{id}/progress", a.withWork(a.putProgressH))
 	mux.Handle("DELETE /api/works/{id}/progress", a.withWork(a.deleteProgressH))
 	mux.HandleFunc("GET /api/progress", a.recentProgressH)
+	mux.Handle("PUT /api/works/{id}/state", a.withWork(a.putStateH))
+	mux.Handle("GET /api/works/{id}/cover", a.withWork(a.coverH))
+	mux.HandleFunc("GET /api/facets", a.facetsH)
+	mux.HandleFunc("GET /api/collections", a.listCollectionsH)
+	mux.HandleFunc("POST /api/collections", a.createCollectionH)
+	mux.Handle("GET /api/collections/{cid}", a.withCollection(a.getCollectionH))
+	mux.Handle("PATCH /api/collections/{cid}", a.withCollection(a.renameCollectionH))
+	mux.Handle("DELETE /api/collections/{cid}", a.withCollection(a.deleteCollectionH))
+	mux.Handle("PUT /api/collections/{cid}/works", a.withCollection(a.setCollectionWorksH))
+	mux.Handle("POST /api/collections/{cid}/works", a.withCollection(a.addCollectionWorkH))
+	mux.Handle("DELETE /api/collections/{cid}/works/{id}", a.withCollection(a.removeCollectionWorkH))
 	mux.Handle("/library/", http.StripPrefix("/library/", http.FileServer(noListFS{http.Dir(a.lib)})))
 	mux.Handle("/", gzipMW(http.HandlerFunc(a.spa)))
 	return recoverMW(accessLog(a.requireAuth(mux)))
@@ -68,8 +79,9 @@ func (a *App) listWorksH(w http.ResponseWriter, r *http.Request) {
 	q := listQuery{
 		Search: v.Get("q"), Sort: v.Get("sort"), Maker: v.Get("maker"), Genre: v.Get("genre"),
 		Creator: v.Get("creator"), WorkType: v.Get("work_type"), Age: v.Get("age"),
-		Brief: v.Get("brief") == "1",
+		Status: v.Get("status"), Brief: v.Get("brief") == "1", Favorite: v.Get("favorite") == "1",
 	}
+	q.Collection, _ = strconv.Atoi(v.Get("collection"))
 	q.Limit, _ = strconv.Atoi(v.Get("limit"))
 	q.Limit = min(max(q.Limit, 0), 500)
 	q.Offset, _ = strconv.Atoi(v.Get("offset"))
@@ -179,6 +191,8 @@ func (a *App) deleteWork(w http.ResponseWriter, r *http.Request, work Work) {
 	os.RemoveAll(filepath.Join(a.lib, "w"+itoa(work.ID)))
 	a.db.Exec("DELETE FROM works WHERE id=?", work.ID)
 	a.db.Exec("DELETE FROM progress WHERE work_id=?", work.ID)
+	a.db.Exec("DELETE FROM collection_items WHERE work_id=?", work.ID)
+	a.removeThumbs(work.ID)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 

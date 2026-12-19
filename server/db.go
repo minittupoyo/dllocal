@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/url"
 	"path/filepath"
@@ -29,9 +30,12 @@ type Work struct {
 	MetaFetched int64               `json:"meta_fetched"`
 	AddedAt     string              `json:"added_at"`
 	CoverURL    *string             `json:"cover_url"`
+	Favorite    bool                `json:"favorite"`
+	Rating      int                 `json:"rating"`
+	Status      *string             `json:"status"`
 }
 
-const cols = "id, product_id, title, maker, work_type, age, genres, creators, release_date, description, cover, source_file, size, meta_fetched, added_at"
+const cols = "id, product_id, title, maker, work_type, age, genres, creators, release_date, description, cover, source_file, size, meta_fetched, added_at, favorite, rating, status"
 
 func openDB(dataDir string) (*sql.DB, error) {
 	dsn := "file:" + filepath.ToSlash(filepath.Join(dataDir, "library.db")) + "?" + url.Values{
@@ -42,40 +46,84 @@ func openDB(dataDir string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(8)
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS works (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		product_id TEXT, title TEXT NOT NULL, maker TEXT, work_type TEXT,
-		age TEXT, genres TEXT DEFAULT '[]', release_date TEXT, description TEXT,
-		cover TEXT, source_file TEXT, size INTEGER DEFAULT 0,
-		meta_fetched INTEGER DEFAULT 0, added_at TEXT NOT NULL)`)
-	if err != nil {
+	if err := migrate(db); err != nil {
 		return nil, err
-	}
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS progress (
-		work_id INTEGER NOT NULL, path TEXT NOT NULL, position REAL NOT NULL,
-		duration REAL, updated_at TEXT NOT NULL, PRIMARY KEY (work_id, path))`)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := db.Query("PRAGMA table_info(works)")
-	if err != nil {
-		return nil, err
-	}
-	hasCreators := false
-	for rows.Next() {
-		var cid, notnull, pk int
-		var name, typ string
-		var dflt sql.NullString
-		rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk)
-		hasCreators = hasCreators || name == "creators"
-	}
-	rows.Close()
-	if !hasCreators {
-		if _, err := db.Exec("ALTER TABLE works ADD COLUMN creators TEXT"); err != nil {
-			return nil, err
-		}
 	}
 	return db, nil
+}
+
+// migrations run in order; PRAGMA user_version records how many have been applied.
+var migrations = []func(tx *sql.Tx) error{
+	func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS works (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			product_id TEXT, title TEXT NOT NULL, maker TEXT, work_type TEXT,
+			age TEXT, genres TEXT DEFAULT '[]', release_date TEXT, description TEXT,
+			cover TEXT, source_file TEXT, size INTEGER DEFAULT 0,
+			meta_fetched INTEGER DEFAULT 0, added_at TEXT NOT NULL)`)
+		if err == nil {
+			err = addColumn(tx, "works", "creators", "TEXT")
+		}
+		if err == nil {
+			_, err = tx.Exec(`CREATE TABLE IF NOT EXISTS progress (
+				work_id INTEGER NOT NULL, path TEXT NOT NULL, position REAL NOT NULL,
+				duration REAL, updated_at TEXT NOT NULL, PRIMARY KEY (work_id, path))`)
+		}
+		return err
+	},
+	func(tx *sql.Tx) error {
+		for _, c := range [][2]string{
+			{"favorite", "INTEGER NOT NULL DEFAULT 0"},
+			{"rating", "INTEGER NOT NULL DEFAULT 0"},
+			{"status", "TEXT"},
+		} {
+			if err := addColumn(tx, "works", c[0], c[1]); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(`CREATE TABLE collections (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+			created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+		CREATE TABLE collection_items (
+			collection_id INTEGER NOT NULL, work_id INTEGER NOT NULL, position INTEGER NOT NULL,
+			PRIMARY KEY (collection_id, work_id));
+		CREATE INDEX collection_items_work ON collection_items(work_id)`)
+		return err
+	},
+}
+
+func migrate(db *sql.DB) error {
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	for i := version; i < len(migrations); i++ {
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		if err := migrations[i](tx); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addColumn(tx *sql.Tx, table, col, def string) error {
+	var n int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?", table, col).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	_, err := tx.Exec("ALTER TABLE " + table + " ADD COLUMN " + col + " " + def)
+	return err
 }
 
 func ptr(n sql.NullString) *string {
@@ -96,14 +144,16 @@ type scanner interface{ Scan(...any) error }
 
 func scanWork(s scanner) (Work, error) {
 	var w Work
-	var pid, maker, wt, age, genres, creators, rel, desc, cover, src sql.NullString
+	var maker, wt, age, genres, creators, rel, desc, cover, src sql.NullString
+	var pid, status sql.NullString
 	var size, mf sql.NullInt64
-	if err := s.Scan(&w.ID, &pid, &w.Title, &maker, &wt, &age, &genres, &creators, &rel, &desc, &cover, &src, &size, &mf, &w.AddedAt); err != nil {
+	if err := s.Scan(&w.ID, &pid, &w.Title, &maker, &wt, &age, &genres, &creators, &rel, &desc, &cover, &src, &size, &mf, &w.AddedAt,
+		&w.Favorite, &w.Rating, &status); err != nil {
 		return w, err
 	}
 	w.ProductID, w.Maker, w.WorkType, w.Age = ptr(pid), ptr(maker), ptr(wt), ptr(age)
 	w.ReleaseDate, w.Description, w.Cover, w.SourceFile = ptr(rel), ptr(desc), ptr(cover), ptr(src)
-	w.Size, w.MetaFetched = size.Int64, mf.Int64
+	w.Size, w.MetaFetched, w.Status = size.Int64, mf.Int64, ptr(status)
 	json.Unmarshal([]byte(genres.String), &w.Genres)
 	json.Unmarshal([]byte(creators.String), &w.Creators)
 	if w.Genres == nil {
@@ -124,9 +174,9 @@ func (a *App) getWork(id int64) (Work, error) {
 }
 
 type listQuery struct {
-	Search, Sort, Maker, Genre, Creator, WorkType, Age string
-	Limit, Offset                                      int
-	Brief                                              bool
+	Search, Sort, Maker, Genre, Creator, WorkType, Age, Status string
+	Limit, Offset, Collection                                  int
+	Brief, Favorite                                            bool
 }
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
@@ -145,6 +195,8 @@ func (a *App) listWorks(q listQuery) ([]Work, int, error) {
 		"title":   "title COLLATE NOCASE",
 		"maker":   "maker COLLATE NOCASE, title",
 		"release": "release_date DESC",
+		"rating":  "rating DESC, added_at DESC",
+		"played":  "(SELECT MAX(updated_at) FROM progress WHERE work_id = works.id) DESC",
 	}[q.Sort]
 	if order == "" {
 		order = "added_at DESC"
@@ -158,12 +210,19 @@ func (a *App) listWorks(q listQuery) ([]Work, int, error) {
 		args = append(args, p, p, p, p, p)
 	}
 	for _, f := range []struct{ col, v string }{
-		{"maker", q.Maker}, {"work_type", q.WorkType}, {"age", q.Age},
+		{"maker", q.Maker}, {"work_type", q.WorkType}, {"age", q.Age}, {"status", q.Status},
 	} {
 		if f.v != "" {
 			conds = append(conds, f.col+" = ?")
 			args = append(args, f.v)
 		}
+	}
+	if q.Favorite {
+		conds = append(conds, "favorite = 1")
+	}
+	if q.Collection > 0 {
+		conds = append(conds, "id IN (SELECT work_id FROM collection_items WHERE collection_id = ?)")
+		args = append(args, q.Collection)
 	}
 	if q.Genre != "" {
 		conds = append(conds, `genres LIKE ? ESCAPE '\'`)
