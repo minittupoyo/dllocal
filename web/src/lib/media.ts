@@ -1,9 +1,10 @@
-export type Kind = "audio" | "video" | "image" | "text" | "other"
+export type Kind = "audio" | "video" | "image" | "text" | "pdf" | "other"
 
 const EXT: Record<Exclude<Kind, "other">, string[]> = {
   audio: ["mp3", "wav", "flac", "m4a", "aac", "ogg", "opus"],
   video: ["mp4", "webm", "m4v", "mov"],
   image: ["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp"],
+  pdf: ["pdf"],
   text: ["txt", "md", "log", "csv", "tsv", "json", "xml", "ini", "nfo", "srt", "vtt", "lrc"],
 }
 

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react"
 import {
+  BookOpenIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   DownloadIcon,
@@ -24,6 +25,7 @@ import {
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { toast } from "sonner"
 import { MediaViewer, type ViewItem } from "@/components/media-viewer"
+import type { PageSource } from "@/components/page-viewer"
 import { TextViewer } from "@/components/text-viewer"
 import { AppHeader } from "@/components/app-header"
 import {
@@ -65,6 +67,8 @@ import { audioIn as audioInWork, queueFrom, resumePath } from "@/lib/queue"
 import { BLUR_CLASS, useBlur } from "@/lib/settings"
 import { libraryHref } from "@/lib/nav"
 
+const PageViewer = lazy(() => import("@/components/page-viewer").then((m) => ({ default: m.PageViewer })))
+
 type F = { path: string; size: number; kind: Kind }
 const ROLES: Record<string, string> = {
   voice_by: "声優",
@@ -87,7 +91,7 @@ const STATUSES = [
   { value: "finished", label: "聴き終わった" },
   { value: "on_hold", label: "保留" },
 ]
-const KIND_ICON = { audio: MusicIcon, video: FilmIcon, image: ImageIcon, text: FileTextIcon, other: FileIcon }
+const KIND_ICON = { audio: MusicIcon, video: FilmIcon, image: ImageIcon, text: FileTextIcon, pdf: BookOpenIcon, other: FileIcon }
 
 export default function WorkPage() {
   const id = Number(useParams().id)
@@ -108,6 +112,7 @@ export default function WorkPage() {
   const [revealed, setRevealed] = useState(false)
   const blurCover = useBlur(work?.age ?? null) && !revealed
   const [viewer, setViewer] = useState<{ kind: "image" | "video"; index: number } | null>(null)
+  const [pdfFile, setPdfFile] = useState<string | null>(null)
 
   const fetchWork = useCallback(
     () =>
@@ -160,6 +165,12 @@ export default function WorkPage() {
   const images: ViewItem[] = files.filter((f) => f.kind === "image").map((f) => ({ src: url(f.path), name: f.path, kind: "image" }))
   const videos: ViewItem[] = files.filter((f) => f.kind === "video").map((f) => ({ src: url(f.path), name: f.path, kind: "video" }))
 
+  const pageSource: PageSource | null = pdfFile
+    ? { kind: "pdf", src: url(pdfFile), name: basename(pdfFile) }
+    : viewer?.kind === "image"
+      ? { kind: "images", items: images, start: viewer.index }
+      : null
+
   function playFrom(path: string) {
     if (player.track?.src === url(path)) return player.toggle()
     const q = queueFrom(work!, path, progress?.tracks)
@@ -181,6 +192,7 @@ export default function WorkPage() {
   function open(f: F) {
     if (f.kind === "audio") playFrom(f.path)
     else if (f.kind === "image") setViewer({ kind: "image", index: images.findIndex((i) => i.name === f.path) })
+    else if (f.kind === "pdf") setPdfFile(f.path)
     else if (f.kind === "text") setTextFile(f.path)
     else if (f.kind === "video") setViewer({ kind: "video", index: videos.findIndex((i) => i.name === f.path) })
   }
@@ -516,10 +528,15 @@ export default function WorkPage() {
         size={files.find((f) => f.path === textFile)?.size ?? 0}
         onClose={() => setTextFile(null)}
       />
+      {pageSource && (
+        <Suspense fallback={null}>
+          <PageViewer source={pageSource} onClose={() => (pdfFile ? setPdfFile(null) : setViewer(null))} />
+        </Suspense>
+      )}
       <MediaViewer
-        items={viewer?.kind === "video" ? videos : images}
-        index={viewer?.index ?? null}
-        onIndex={(i) => setViewer(i == null ? null : { kind: viewer!.kind, index: i })}
+        items={videos}
+        index={viewer?.kind === "video" ? viewer.index : null}
+        onIndex={(i) => setViewer(i == null ? null : { kind: "video", index: i })}
       />
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

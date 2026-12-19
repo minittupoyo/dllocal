@@ -27,17 +27,11 @@ export function MediaViewer({ items, index, onIndex }: Props) {
     return () => removeEventListener("keydown", onKey)
   }, [index, items.length, onIndex])
 
-  // preload the next image
-  useEffect(() => {
-    const n = index != null ? items[index + 1] : null
-    if (n?.kind === "image") new Image().src = n.src
-  }, [index, items])
-
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onIndex(null)}>
       <DialogContent className="h-[92svh] grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 sm:max-w-[min(96vw,1400px)]">
         <DialogTitle className="sr-only">{item?.name}</DialogTitle>
-        <DialogDescription className="sr-only">メディアビューア</DialogDescription>
+        <DialogDescription className="sr-only">動画ビューア</DialogDescription>
         {item && (
           <>
             <div
@@ -51,11 +45,7 @@ export function MediaViewer({ items, index, onIndex }: Props) {
                 else onIndex(Math.max(0, index! - 1))
               }}
             >
-              {item.kind === "video" ? (
-                <video key={item.src} src={item.src} controls autoPlay className="size-full rounded object-contain" />
-              ) : (
-                <img key={item.src} src={item.src} alt={item.name} className="size-full object-contain" />
-              )}
+              <video key={item.src} src={item.src} controls autoPlay className="size-full rounded object-contain" />
               {index! > 0 && (
                 <Button
                   variant="secondary"
