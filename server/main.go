@@ -125,6 +125,7 @@ func registerMimeTypes() {
 		".aac": "audio/aac", ".ogg": "audio/ogg", ".opus": "audio/ogg",
 		".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
 		".bmp": "image/bmp", ".webmanifest": "application/manifest+json",
+		".woff2": "font/woff2", ".woff": "font/woff",
 	} {
 		mime.AddExtensionType(ext, typ)
 	}
