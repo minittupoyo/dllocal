@@ -20,6 +20,17 @@ export type Work = {
   updated_at: string
 }
 
+export type TrackInfo = {
+  path: string
+  dir: string
+  name: string
+  size: number
+  mime: string
+  url: string
+  duration: number | null
+  subtitle: { path: string; url: string } | null
+}
+
 export type WorkStatus = "listening" | "finished" | "on_hold"
 export type WorkState = { favorite?: boolean; rating?: number; status?: WorkStatus | "" }
 export type Progress = { work_id?: number; path: string; position: number; duration: number | null; updated_at: string }
@@ -71,6 +82,7 @@ export const api = {
   refresh: (id: number) => request<Work>(`/api/works/${id}/refresh`, { method: "POST" }),
   remove: (id: number) => request<{ ok: boolean }>(`/api/works/${id}`, { method: "DELETE" }),
   setState: (id: number, body: WorkState) => request<Work>(`/api/works/${id}/state`, json("PUT", body)),
+  tracks: (id: number) => request<TrackInfo[]>(`/api/works/${id}/tracks`),
   progress: (id: number) => request<WorkProgress>(`/api/works/${id}/progress`),
   saveProgress: (
     id: number,

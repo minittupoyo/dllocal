@@ -98,6 +98,7 @@ export default function WorkPage() {
   const player = usePlayer()
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [progress, setProgress] = useState<WorkProgress | null>(null)
+  const [durations, setDurations] = useState<Map<string, number>>(new Map())
   const [collecting, setCollecting] = useState(false)
   const [missing, setMissing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -113,6 +114,10 @@ export default function WorkPage() {
       Promise.all([
         api.get(id).then(setWork).catch(() => setMissing(true)),
         api.progress(id).then(setProgress).catch(() => setProgress(null)),
+        api
+          .tracks(id)
+          .then((ts) => setDurations(new Map(ts.flatMap((t) => (t.duration != null ? [[t.path, t.duration] as const] : [])))))
+          .catch(() => setDurations(new Map())),
       ]),
     [id],
   )
@@ -427,7 +432,10 @@ export default function WorkPage() {
                           >
                             {basename(f.path)}
                           </div>
-                          <div className="text-xs text-muted-foreground">{formatSize(f.size)}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {durations.has(f.path) && `${formatTime(durations.get(f.path)!)} · `}
+                            {formatSize(f.size)}
+                          </div>
                         </div>
                       </>
                     )
