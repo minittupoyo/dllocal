@@ -19,7 +19,7 @@ var ageLabels = map[int]string{1: "全年齢", 2: "R-15", 3: "R-18"}
 type dlMeta struct {
 	WorkName    string `json:"work_name"`
 	MakerName   string `json:"maker_name"`
-	WorkType    string `json:"work_type_string"`
+	WorkType    string `json:"work_type"`
 	AgeCategory json.RawMessage `json:"age_category"`
 	Genres      []struct {
 		Name string `json:"name"`
@@ -131,7 +131,14 @@ func (a *App) applyMeta(id int64, pid string) (bool, error) {
 	}
 	_, err := a.db.Exec(`UPDATE works SET product_id=?, title=COALESCE(NULLIF(?,''), title), maker=?, work_type=?, age=?,
 		genres=?, release_date=?, description=?, creators=?, cover=COALESCE(?, cover), meta_fetched=1 WHERE id=?`,
-		pid, m.WorkName, nullable(m.MakerName), nullable(m.WorkType), age, string(gj), rel,
+		pid, m.WorkName, nullable(m.MakerName), nullable(normalizeWorkTypeOrEmpty(m.WorkType)), age, string(gj), rel,
 		nullable(m.IntroS), string(cj), cover, id)
 	return err == nil, err
+}
+
+func normalizeWorkTypeOrEmpty(code string) string {
+	if code == "" {
+		return ""
+	}
+	return normalizeWorkType(code)
 }

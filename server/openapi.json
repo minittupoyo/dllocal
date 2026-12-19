@@ -371,7 +371,7 @@
             "name": "work_type",
             "in": "query",
             "required": false,
-            "description": "作品形式(完全一致)",
+            "description": "作品タイプ(game, comic, illust, novel, movie, voice, music, tool, other)",
             "schema": {
               "type": "string"
             }
@@ -1714,7 +1714,19 @@
               "null"
             ],
             "examples": [
-              "ボイス・ASMR"
+              "voice"
+            ],
+            "enum": [
+              "game",
+              "comic",
+              "illust",
+              "novel",
+              "movie",
+              "voice",
+              "music",
+              "tool",
+              "other",
+              null
             ]
           },
           "age": {

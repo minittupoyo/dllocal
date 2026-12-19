@@ -139,6 +139,16 @@ var migrations = []func(tx *sql.Tx) error{
 			duration REAL, PRIMARY KEY (work_id, path))`)
 		return err
 	},
+	func(tx *sql.Tx) error {
+		for label, t := range legacyWorkTypeLabels {
+			if _, err := tx.Exec(`UPDATE works SET work_type = ? WHERE work_type = ?`, t, label); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(`UPDATE works SET work_type = 'other' WHERE work_type IS NOT NULL AND work_type NOT IN
+			('game','comic','illust','novel','movie','voice','music','tool','other')`)
+		return err
+	},
 }
 
 const sqlNow = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`

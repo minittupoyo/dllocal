@@ -1,3 +1,4 @@
+import { workTypeLabel } from "@/lib/work-type"
 import { HeartIcon, ImageOffIcon } from "lucide-react"
 import { Link } from "react-router"
 import { Badge } from "@/components/ui/badge"
@@ -32,7 +33,7 @@ export function WorkCard({ work }: { work: Work }) {
         <div className="line-clamp-2 text-sm leading-snug font-medium">{work.title}</div>
         <div className="truncate text-xs text-muted-foreground">{work.maker ?? "メタデータなし"}</div>
         <div className="mt-auto flex items-center gap-1.5 pt-1 text-xs text-muted-foreground">
-          {work.work_type && <Badge variant="secondary">{work.work_type}</Badge>}
+          {work.work_type && <Badge variant="secondary">{workTypeLabel(work.work_type)}</Badge>}
         </div>
       </div>
     </Link>

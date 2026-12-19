@@ -1,3 +1,4 @@
+import { workTypeLabel } from "@/lib/work-type"
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react"
 import {
   BookOpenIcon,
@@ -353,7 +354,7 @@ export default function WorkPage() {
                 <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-2 max-sm:flex-col max-sm:items-stretch">
                   <div className="space-y-1 text-xs text-muted-foreground">
                     <div className="flex flex-wrap gap-1.5">
-                      {work.work_type && <Badge variant="secondary">{work.work_type}</Badge>}
+                      {work.work_type && <Badge variant="secondary">{workTypeLabel(work.work_type)}</Badge>}
                       {work.age && <Badge variant={work.age === "全年齢" ? "secondary" : "destructive"}>{work.age}</Badge>}
                     </div>
                     <div>{work.release_date && `${work.release_date} 発売 · `}{formatSize(work.size)}</div>
@@ -484,7 +485,7 @@ export default function WorkPage() {
                         <SmallCover src={w.cover_url} age={w.age} />
                         <div className="min-w-0">
                           <div className="line-clamp-2 text-sm font-medium">{w.title}</div>
-                          {w.work_type && <Badge variant="secondary" className="mt-1">{w.work_type}</Badge>}
+                          {w.work_type && <Badge variant="secondary" className="mt-1">{workTypeLabel(w.work_type)}</Badge>}
                         </div>
                       </Link>
                     </li>

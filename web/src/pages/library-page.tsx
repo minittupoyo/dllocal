@@ -1,3 +1,4 @@
+import { workTypeLabel } from "@/lib/work-type"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { HeartIcon, SearchIcon, UploadIcon, XIcon } from "lucide-react"
 import { useSearchParams } from "react-router"
@@ -208,7 +209,7 @@ export default function LibraryPage() {
             <div className="contents" role="tablist" aria-label="作品タイプ">
               <TypeChip active={!type} onClick={() => set("type", "")} label="すべて" count={matched.length} />
               {types.map(([t, n]) => (
-                <TypeChip key={t} active={type === t} onClick={() => set("type", t)} label={t} count={n} />
+                <TypeChip key={t} active={type === t} onClick={() => set("type", t)} label={workTypeLabel(t)} count={n} />
               ))}
             </div>
           )}

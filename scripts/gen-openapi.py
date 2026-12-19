@@ -69,7 +69,7 @@ add("/api/works", "get", op("作品", "作品一覧", "総件数(ページング
     params=[q("q", {"type": "string"}, "タイトル・サークル・作品ID・ジャンル・クリエイターの部分一致"),
         q("sort", {"type": "string", "enum": ["added", "title", "maker", "release", "rating", "played"], "default": "added"}, "`played` は最近再生した順"),
         q("maker", {"type": "string"}, "サークル名(完全一致)"), q("genre", {"type": "string"}, "ジャンル(完全一致)"),
-        q("creator", {"type": "string"}, "声優などクリエイター名(完全一致、役割は問わない)"), q("work_type", {"type": "string"}, "作品形式(完全一致)"),
+        q("creator", {"type": "string"}, "声優などクリエイター名(完全一致、役割は問わない)"), q("work_type", {"type": "string"}, "作品タイプ(game, comic, illust, novel, movie, voice, music, tool, other)"),
         q("age", {"type": "string", "examples": ["全年齢", "R-15", "R-18"]}, "年齢区分"),
         q("status", {"type": "string", "enum": ["listening", "finished", "on_hold"]}, "聴取状態"),
         q("favorite", {"type": "string", "enum": ["1"]}, "お気に入りのみ"), q("collection", {"type": "integer"}, "コレクションIDで絞り込み"),
@@ -158,7 +158,7 @@ S["Error"] = obj({"detail": {"type": "string", "description": "日本語のエ�
 S["Ok"] = obj({"ok": {"type": "boolean", "const": True}}, ["ok"])
 S["Work"] = obj({
     "id": {"type": "integer"}, "product_id": nul("string", examples=["RJ01234567"]), "title": {"type": "string"},
-    "maker": nul("string", description="サークル"), "work_type": nul("string", examples=["ボイス・ASMR"]), "age": nul("string", examples=["全年齢", "R-15", "R-18"]),
+    "maker": nul("string", description="サークル"), "work_type": nul("string", examples=["voice"], enum=["game", "comic", "illust", "novel", "movie", "voice", "music", "tool", "other", None]), "age": nul("string", examples=["全年齢", "R-15", "R-18"]),
     "genres": arr({"type": "string"}), "creators": {"type": "object", "description": "役割→名前。役割は `voice_by` `scenario_by` `illust_by` `music_by` `created_by` など", "additionalProperties": arr({"type": "string"}), "examples": [{"voice_by": ["山田花子"]}]},
     "release_date": nul("string", description="YYYY-MM-DD"), "description": nul("string", description="`brief=1` では常にnull"),
     "cover": nul("string", description="カバーのファイル名(内部用)"), "cover_url": nul("string", description="元サイズのカバー。縮小版は `/api/works/{id}/cover`"),
