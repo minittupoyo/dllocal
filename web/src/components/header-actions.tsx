@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { LogOutIcon, SettingsIcon } from "lucide-react"
+import { BookOpenIcon, LogOutIcon, SettingsIcon } from "lucide-react"
+import { Link } from "react-router"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
 import {
@@ -48,6 +49,9 @@ export function HeaderActions() {
               一覧、詳細ページ、プレイヤーの表紙に適用されます。詳細ページの表紙はタップで一時的に表示できます。
             </p>
           </div>
+          <Button variant="outline" render={<Link to="/docs" onClick={() => setOpen(false)} />}>
+            <BookOpenIcon /> APIドキュメント
+          </Button>
           {required && (
             <Button variant="outline" onClick={logout}>
               <LogOutIcon /> ログアウト

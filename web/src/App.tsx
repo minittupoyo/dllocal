@@ -6,6 +6,7 @@ import { usePlayer } from "@/lib/player"
 import LoginPage from "@/pages/login-page"
 import LibraryPage from "@/pages/library-page"
 import WorkPage from "@/pages/work-page"
+import DocsPage from "@/pages/docs-page"
 
 export default function App() {
   const hasPlayer = !!usePlayer().track
@@ -23,6 +24,7 @@ function Shell({ hasPlayer }: { hasPlayer: boolean }) {
         <Routes>
           <Route path="/" element={<LibraryPage />} />
           <Route path="/works/:id" element={<WorkPage />} />
+          <Route path="/docs" element={<DocsPage />} />
           <Route path="*" element={<LibraryPage />} />
         </Routes>
       </div>
