@@ -21,7 +21,7 @@ export function ContinueShelf({ works, recent }: { works: Work[]; recent: Progre
   return (
     <section className="mb-6">
       <h2 className="mb-2 text-sm font-semibold">続きから</h2>
-      <div className="-mx-3 flex gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
+      <div className="-mx-3 -mt-1 flex gap-3 overflow-x-auto px-3 pt-1 pb-2 sm:-mx-1 sm:px-1">
         {items.map(({ p, w }) => <ContinueCard key={w.id} work={w} progress={p} />)}
       </div>
     </section>
