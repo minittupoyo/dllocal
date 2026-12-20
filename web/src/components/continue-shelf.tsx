@@ -13,7 +13,7 @@ export function ContinueShelf({ works, recent }: { works: Work[]; recent: Progre
   const items = useMemo(() => {
     const byId = new Map(works.map((w) => [w.id, w]))
     return recent
-      .filter((p) => !isDone(p) && byId.get(p.work_id!)?.status !== "finished")
+      .filter((p) => byId.has(p.work_id!) && !isDone(p) && byId.get(p.work_id!)!.status !== "finished")
       .slice(0, 10)
       .map((p) => ({ p, w: byId.get(p.work_id!)! }))
   }, [works, recent])

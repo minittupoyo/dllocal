@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { WorkCard, WorkCardSkeleton } from "@/components/work-card"
 import { api, type Work } from "@/lib/api"
 import { useLibrary } from "@/lib/library"
+import { shouldHide, useSettings } from "@/lib/settings"
 import { LIBRARY_STATE_KEY } from "@/lib/nav"
 
 const SORTS = [
@@ -32,7 +33,7 @@ const cmp = (a: string | null, b: string | null) => (a ?? "").localeCompare(b ??
 const SCROLL_KEY = "library.scroll"
 
 export default function LibraryPage() {
-  const { works, pickFiles, collections, recent, reloadRecent } = useLibrary()
+  const { works: allWorks, pickFiles, collections, recent, reloadRecent } = useLibrary()
   const [params, setParams] = useSearchParams()
   const query = params.get("q") ?? ""
   const sort = params.get("sort") ?? "added"
@@ -41,6 +42,8 @@ export default function LibraryPage() {
   const fav = params.get("fav") === "1"
   const col = Number(params.get("col") ?? 0)
   const collection = collections.find((c) => c.id === col)
+  const { hide } = useSettings()
+  const works = useMemo(() => allWorks && allWorks.filter((w) => !shouldHide(w.age, hide)), [allWorks, hide])
   const [colData, setColData] = useState<{ id: number; ids: Set<number> } | null>(null)
   const colIds = colData?.id === col ? colData.ids : null
 

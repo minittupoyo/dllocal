@@ -13,7 +13,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useAuth } from "@/lib/auth"
-import { useSettings, type BlurLevel } from "@/lib/settings"
+import { useSettings, type BlurLevel, type HideLevel } from "@/lib/settings"
 
 const BLUR = [
   { value: "off", label: "ぼかさない" },
@@ -21,9 +21,15 @@ const BLUR = [
   { value: "r15", label: "R-15とR-18をぼかす" },
 ]
 
+const HIDE = [
+  { value: "off", label: "非表示にしない" },
+  { value: "r18", label: "R-18" },
+  { value: "r18r15", label: "R-18/R-15" },
+]
+
 export function HeaderActions() {
   const [open, setOpen] = useState(false)
-  const { blur, setBlur } = useSettings()
+  const { blur, setBlur, hide, setHide } = useSettings()
   const { required, logout } = useAuth()
   return (
     <>
@@ -47,6 +53,18 @@ export function HeaderActions() {
             </Select>
             <p className="text-xs text-muted-foreground">
               一覧、詳細ページ、プレイヤーの表紙に適用されます。詳細ページの表紙はタップで一時的に表示できます。
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>非表示にするコンテンツ</Label>
+            <Select items={HIDE} value={hide} onValueChange={(v) => v && setHide(v as HideLevel)}>
+              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {HIDE.map((b) => <SelectItem key={b.value} value={b.value}>{b.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              選択した年齢区分の作品をライブラリ一覧と「続きから」に表示しません。
             </p>
           </div>
           <Button variant="outline" render={<Link to="/docs" onClick={() => setOpen(false)} />}>
