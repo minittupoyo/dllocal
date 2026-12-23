@@ -10,8 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -65,12 +69,15 @@ type entry struct {
 
 // progress throttles extraction progress reports.
 type progress struct {
+	mu             sync.Mutex
 	total, written int64
 	last           time.Time
 	report         func(float64, string)
 }
 
 func (p *progress) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.written += int64(len(b))
 	if p.report != nil && p.total > 0 && time.Since(p.last) > 200*time.Millisecond {
 		p.last = time.Now()
@@ -112,6 +119,54 @@ func writeFile(target string, src io.Reader, buf []byte, p *progress) error {
 	return out.Close()
 }
 
+type extractJob struct {
+	target string
+	open   func() (io.ReadCloser, error)
+}
+
+// extractParallel writes jobs concurrently, stopping at the first error.
+func extractParallel(jobs []extractJob, p *progress) error {
+	// Entries sharing a target must not be written at once; the last one wins.
+	last := map[string]int{}
+	for i, j := range jobs {
+		last[j.target] = i
+	}
+	var (
+		wg    sync.WaitGroup
+		once  sync.Once
+		first error
+		stop  atomic.Bool
+	)
+	ch := make(chan extractJob)
+	for range min(runtime.GOMAXPROCS(0), len(last)) {
+		wg.Go(func() {
+			buf := make([]byte, 1<<20)
+			for j := range ch {
+				if stop.Load() {
+					continue
+				}
+				src, err := j.open()
+				if err == nil {
+					err = writeFile(j.target, src, buf, p)
+					src.Close()
+				}
+				if err != nil {
+					once.Do(func() { first = err })
+					stop.Store(true)
+				}
+			}
+		})
+	}
+	for i, j := range jobs {
+		if last[j.target] == i {
+			ch <- j
+		}
+	}
+	close(ch)
+	wg.Wait()
+	return first
+}
+
 // archive abstracts zip and RAR (including self-extracting .exe).
 type archive interface {
 	entries() []entry
@@ -150,27 +205,17 @@ func (z zipArchive) entries() []entry {
 }
 
 func (z zipArchive) extract(dest string, p *progress) error {
-	buf := make([]byte, 1<<20)
+	var jobs []extractJob
 	for _, f := range z.File {
 		name := entryName(f)
 		if f.FileInfo().IsDir() || strings.HasSuffix(name, "/") {
 			continue
 		}
-		target, ok := safeTarget(dest, name)
-		if !ok {
-			continue
-		}
-		src, err := f.Open()
-		if err != nil {
-			return err
-		}
-		err = writeFile(target, src, buf, p)
-		src.Close()
-		if err != nil {
-			return err
+		if target, ok := safeTarget(dest, name); ok {
+			jobs = append(jobs, extractJob{target, f.Open})
 		}
 	}
-	return nil
+	return extractParallel(jobs, p)
 }
 
 type rarArchive struct {
@@ -187,13 +232,18 @@ func (r *rarArchive) sources() []string { return r.read }
 type recordFS struct {
 	fs.FS
 	dir    string
+	mu     *sync.Mutex
 	opened *[]string
 }
 
 func (f recordFS) Open(name string) (fs.File, error) {
 	file, err := f.FS.Open(name)
 	if err == nil {
-		*f.opened = append(*f.opened, filepath.Join(f.dir, name))
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if p := filepath.Join(f.dir, name); !slices.Contains(*f.opened, p) {
+			*f.opened = append(*f.opened, p)
+		}
 	}
 	return file, err
 }
@@ -209,8 +259,37 @@ func (r *rarArchive) entries() []entry {
 }
 
 func (r *rarArchive) extract(dest string, p *progress) error {
+	// Solid files depend on the preceding ones, so they can only be read in order.
+	if slices.ContainsFunc(r.files, func(f *rardecode.File) bool { return f.Solid || f.Encrypted }) {
+		return r.extractSequential(dest, p)
+	}
+	return r.extractParallel(dest, p)
+}
+
+func (r *rarArchive) extractParallel(dest string, p *progress) error {
+	// List again through recordFS to record the volumes.
 	dir := filepath.Dir(r.path)
-	rfs := recordFS{os.DirFS(dir), dir, &r.read}
+	var mu sync.Mutex
+	rfs := recordFS{os.DirFS(dir), dir, &mu, &r.read}
+	files, err := rardecode.List(filepath.Base(r.path), rardecode.FileSystem(rfs))
+	if err != nil {
+		return err
+	}
+	var jobs []extractJob
+	for _, f := range files {
+		if f.IsDir || f.LinkType != rardecode.LinkTypeNone {
+			continue
+		}
+		if target, ok := safeTarget(dest, f.Name); ok {
+			jobs = append(jobs, extractJob{target, f.Open})
+		}
+	}
+	return extractParallel(jobs, p)
+}
+
+func (r *rarArchive) extractSequential(dest string, p *progress) error {
+	dir := filepath.Dir(r.path)
+	rfs := recordFS{os.DirFS(dir), dir, new(sync.Mutex), &r.read}
 	rc, err := rardecode.OpenReader(filepath.Base(r.path), rardecode.FileSystem(rfs))
 	if err != nil {
 		return err
