@@ -76,6 +76,27 @@ func splitDigits(s string) (digits, rest string) {
 	return s[:i], s[i:]
 }
 
+// findSubtitle returns the subtitle for an audio file, named like track01.vtt or track01.wav.vtt.
+func findSubtitle(files map[string]int64, audio string) string {
+	ext := path.Ext(audio)
+	stem := strings.TrimSuffix(audio, ext)
+	bases := []string{stem, audio}
+	if strings.EqualFold(ext, ".flac") {
+		// Converted files keep the subtitles named after the original WAV.
+		bases = append(bases, stem+".wav", stem+".WAV")
+	}
+	for _, se := range subtitleExts {
+		for _, b := range bases {
+			for _, cand := range []string{b + se, b + strings.ToUpper(se)} {
+				if _, ok := files[cand]; ok {
+					return cand
+				}
+			}
+		}
+	}
+	return ""
+}
+
 func (a *App) tracksH(w http.ResponseWriter, r *http.Request, work Work) {
 	files := a.workFiles(work.ID)
 	sizes := make(map[string]int64, len(files))
@@ -95,13 +116,8 @@ func (a *App) tracksH(w http.ResponseWriter, r *http.Request, work Work) {
 		if t.Dir == "." {
 			t.Dir = ""
 		}
-		stem := strings.TrimSuffix(f.Path, path.Ext(f.Path))
-		for _, se := range subtitleExts {
-			for _, cand := range []string{stem + se, stem + strings.ToUpper(se)} {
-				if _, ok := sizes[cand]; ok && t.Subtitle == nil {
-					t.Subtitle = &fileRef{Path: cand, URL: libraryURL(work.ID, cand)}
-				}
-			}
+		if sub := findSubtitle(sizes, f.Path); sub != "" {
+			t.Subtitle = &fileRef{Path: sub, URL: libraryURL(work.ID, sub)}
 		}
 		tracks = append(tracks, t)
 	}

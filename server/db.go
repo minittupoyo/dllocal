@@ -149,6 +149,12 @@ var migrations = []func(tx *sql.Tx) error{
 			('game','comic','illust','novel','movie','voice','music','tool','other')`)
 		return err
 	},
+	func(tx *sql.Tx) error {
+		// Verified WAV to FLAC conversions whose WAV has not been replaced yet.
+		_, err := tx.Exec(`CREATE TABLE conversions (
+			work_id INTEGER NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL, PRIMARY KEY (work_id, src))`)
+		return err
+	},
 }
 
 const sqlNow = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`

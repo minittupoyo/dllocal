@@ -12,6 +12,7 @@ http://localhost:8000 を開き、アーカイブをドロップするとアッ�
 
 - 大きなファイルは `data/inbox/` に置き「inbox取込」で取り込めます(成功したファイルは削除)
 - データは `data/` に保存されます(`library/` 展開先、`library.db` メタデータ)
+- WAVは取り込み後に裏でFLACへ変換し、デコード結果の一致を確認してから元のWAVを削除します。起動時には既存の作品も変換します。32bit / floatのWAV、同名の `.flac` があるもの、ゲーム・ツール(作品形式で判定、または `.exe` を含む作品)は変換しません
 - ファイル名にIDがない場合は作品ID欄に入力して「DLsiteから再取得」
 - 認証なし。LAN内・ローカル専用で使ってください
 
@@ -35,7 +36,7 @@ mise run openapi  # API仕様(server/openapi.json)を再生成
 mise run check    # API仕様の確認 + go vet + go test + lint + ビルド
 ```
 
-バックエンドは単一のGoバイナリ(SQLiteは純Goの `modernc.org/sqlite`)で、Dockerイメージは `distroless/static` ベースです。コンテナはrootで起動して `data/` の所有者を直したあと、UID/GID 1000(`PUID`/`PGID`で変更可)に降格します。
+バックエンドは単一のGoバイナリ(SQLiteは純Goの `modernc.org/sqlite`)で、Dockerイメージは `distroless/static` ベースに、WAV→FLAC変換用の最小構成の静的ffmpegを加えたものです。Dockerを使わずに動かす場合は、`PATH` に `ffmpeg` があるときだけ変換します(ないと変換のテストもスキップされます)。コンテナはrootで起動して `data/` の所有者を直したあと、UID/GID 1000(`PUID`/`PGID`で変更可)に降格します。
 
 フロントエンドはVite + React + TypeScript + Tailwind CSS v4 + shadcn/ui(Base UI)です。コンポーネントは `npx shadcn@latest add <name>` で追加できます。
 

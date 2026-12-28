@@ -99,7 +99,7 @@ add("/api/facets", "get", op("作品", "絞り込み候補の件数", "絞り込
 
 # --- 再生 ---
 add("/api/works/{id}/tracks", "get", op("再生", "音声トラック一覧",
-    "音声ファイルをフォルダ→ファイル名の自然順(2が10より前)で返します。同名の `.lrc` `.vtt` `.srt` `.txt` があれば `subtitle` に入ります。`duration` はmp3 / wav / flac / m4a / aac / ogg / opusに対応し、結果はキャッシュされます(初回は計算のため少し時間がかかることがあります)。`url` はそのままRange付きで取得できます(オフライン保存の途中再開にも使えます)。",
+    "音声ファイルをフォルダ→ファイル名の自然順(2が10より前)で返します。同名の `.lrc` `.vtt` `.srt` `.txt`(`track01.vtt` または `track01.wav.vtt` の形式)があれば `subtitle` に入ります。取り込んだWAVは裏でFLACに変換され、完了すると `path` の拡張子が `.flac` に変わります。`duration` はmp3 / wav / flac / m4a / aac / ogg / opusに対応し、結果はキャッシュされます(初回は計算のため少し時間がかかることがあります)。`url` はそのままRange付きで取得できます(オフライン保存の途中再開にも使えます)。",
     params=[WID], responses={"200": ok(arr(ref("Track"))), "404": E404}, opid="listTracks"))
 add("/api/works/{id}/progress", "get", op("再生", "作品の再生位置", "`last` は最後に再生したトラックです。", params=[WID],
     responses={"200": ok(obj({"last": {"oneOf": [ref("Progress"), {"type": "null"}]}, "tracks": arr(ref("Progress"))}, ["last", "tracks"])), "404": E404}, opid="getProgress"))

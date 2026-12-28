@@ -110,20 +110,29 @@ func skipID3v2(f io.ReadSeeker) (int64, error) {
 }
 
 func flacDuration(f io.ReadSeeker) (float64, error) {
-	if _, err := skipID3v2(f); err != nil {
+	rate, samples, err := flacStreamInfo(f)
+	if err != nil {
 		return 0, err
+	}
+	return float64(samples) / float64(rate), nil
+}
+
+// flacStreamInfo returns the sample rate and the number of samples per channel.
+func flacStreamInfo(f io.ReadSeeker) (rate uint32, samples uint64, err error) {
+	if _, err := skipID3v2(f); err != nil {
+		return 0, 0, err
 	}
 	var h [4 + 4 + 18]byte
 	if _, err := io.ReadFull(f, h[:]); err != nil || string(h[0:4]) != "fLaC" || h[4]&0x7f != 0 {
-		return 0, errUnknownDuration
+		return 0, 0, errUnknownDuration
 	}
 	si := h[8:]
-	rate := uint32(si[10])<<12 | uint32(si[11])<<4 | uint32(si[12])>>4
-	samples := uint64(si[13]&0x0f)<<32 | uint64(binary.BigEndian.Uint32(si[14:18]))
+	rate = uint32(si[10])<<12 | uint32(si[11])<<4 | uint32(si[12])>>4
+	samples = uint64(si[13]&0x0f)<<32 | uint64(binary.BigEndian.Uint32(si[14:18]))
 	if rate == 0 {
-		return 0, errUnknownDuration
+		return 0, 0, errUnknownDuration
 	}
-	return float64(samples) / float64(rate), nil
+	return rate, samples, nil
 }
 
 type mpegFrame struct {

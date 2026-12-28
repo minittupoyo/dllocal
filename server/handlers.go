@@ -202,11 +202,14 @@ func (a *App) refresh(w http.ResponseWriter, r *http.Request, work Work) {
 }
 
 func (a *App) deleteWork(w http.ResponseWriter, r *http.Request, work Work) {
+	a.conv.files.Lock()
+	defer a.conv.files.Unlock()
 	os.RemoveAll(filepath.Join(a.lib, "w"+itoa(work.ID)))
 	a.db.Exec("DELETE FROM works WHERE id=?", work.ID)
 	a.db.Exec("DELETE FROM progress WHERE work_id=?", work.ID)
 	a.db.Exec("DELETE FROM collection_items WHERE work_id=?", work.ID)
 	a.db.Exec("DELETE FROM track_meta WHERE work_id=?", work.ID)
+	a.db.Exec("DELETE FROM conversions WHERE work_id=?", work.ID)
 	a.removeThumbs(work.ID)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
