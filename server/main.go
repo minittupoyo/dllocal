@@ -30,6 +30,7 @@ type App struct {
 	limiter  loginLimiter
 	proxies  []*net.IPNet
 	scan     scanJob
+	conv     converter
 }
 
 func env(key, def string) string {
@@ -91,6 +92,7 @@ func main() {
 	registerMimeTypes()
 	go a.backfillCreators()
 	go a.backfillDurations()
+	stopConverter := a.startConverter()
 
 	srv := &http.Server{
 		Addr:              ":" + env("PORT", "8000"),
@@ -111,6 +113,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	srv.Shutdown(ctx)
+	stopConverter()
 	a.db.Close()
 }
 

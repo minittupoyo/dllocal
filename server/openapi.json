@@ -842,7 +842,7 @@
         ],
         "summary": "音声トラック一覧",
         "operationId": "listTracks",
-        "description": "音声ファイルをフォルダ→ファイル名の自然順(2が10より前)で返します。同名の `.lrc` `.vtt` `.srt` `.txt` があれば `subtitle` に入ります。`duration` はmp3 / wav / flac / m4a / aac / ogg / opusに対応し、結果はキャッシュされます(初回は計算のため少し時間がかかることがあります)。`url` はそのままRange付きで取得できます(オフライン保存の途中再開にも使えます)。",
+        "description": "音声ファイルをフォルダ→ファイル名の自然順(2が10より前)で返します。同名の `.lrc` `.vtt` `.srt` `.txt`(`track01.vtt` または `track01.wav.vtt` の形式)があれば `subtitle` に入ります。取り込んだWAVは裏でFLACに変換され、完了すると `path` の拡張子が `.flac` に変わります。`duration` はmp3 / wav / flac / m4a / aac / ogg / opusに対応し、結果はキャッシュされます(初回は計算のため少し時間がかかることがあります)。`url` はそのままRange付きで取得できます(オフライン保存の途中再開にも使えます)。",
         "parameters": [
           {
             "$ref": "#/components/parameters/WorkId"
