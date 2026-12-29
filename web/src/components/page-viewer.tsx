@@ -80,13 +80,15 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
   const [cover, setCover] = useStored<boolean>("reader.cover", true)
   const [box, size] = useSize()
   const touchX = useRef<number | null>(null)
+  const wheelAt = useRef(0)
+  const pdfSrc = source.kind === "pdf" ? source.src : null
 
   useEffect(() => {
-    if (source.kind !== "pdf") return
-    const task = getDocument({ url: source.src })
+    if (!pdfSrc) return
+    const task = getDocument({ url: pdfSrc })
     task.promise.then(setPdf, () => setError(true))
     return () => void task.destroy()
-  }, [source])
+  }, [pdfSrc])
 
   const total = source.kind === "images" ? source.items.length : (pdf?.numPages ?? 0)
   const spread = layout === "spread" && !!size && size.w > size.h
@@ -119,11 +121,25 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") (rtl ? next : prev)()
-      else if (e.key === "ArrowRight") (rtl ? prev : next)()
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === " " && e.target instanceof HTMLButtonElement) return
+      const action = {
+        ArrowLeft: rtl ? next : prev,
+        ArrowRight: rtl ? prev : next,
+        PageUp: prev,
+        PageDown: next,
+        " ": next,
+        Home: () => setPage(0),
+        End: () => setPage(clamp(total - 1)),
+      }[e.key]
+      if (!action) return
+      e.preventDefault()
+      e.stopPropagation()
+      action()
     }
-    addEventListener("keydown", onKey)
-    return () => removeEventListener("keydown", onKey)
+    // capture so the focused slider doesn't also move
+    addEventListener("keydown", onKey, true)
+    return () => removeEventListener("keydown", onKey, true)
   })
 
   useEffect(() => {
@@ -155,7 +171,21 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
     )
   }
 
-  const chip = "rounded-full opacity-80 absolute top-1/2 -translate-y-1/2"
+  const zone = (side: "left" | "right", onClick: () => void) => (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden
+      onClick={onClick}
+      className={`group absolute inset-y-0 flex w-[30%] cursor-pointer items-center px-2 outline-none ${side === "left" ? "left-0 justify-start" : "right-0 justify-end"}`}
+    >
+      <span className="rounded-full bg-secondary p-2 text-secondary-foreground opacity-0 transition-opacity group-hover:opacity-70">
+        {side === "left" ? <ChevronLeftIcon className="size-5" /> : <ChevronRightIcon className="size-5" />}
+      </span>
+    </button>
+  )
+  const canLeft = rtl ? hasNext : hasPrev
+  const canRight = rtl ? hasPrev : hasNext
   const toggle = (on: boolean, label: string, onClick: () => void, disabled = false) => (
     <Button variant={on ? "secondary" : "outline"} size="xs" aria-pressed={on} disabled={disabled} onClick={onClick}>
       {label}
@@ -167,30 +197,32 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
       <div
         ref={box}
         className="relative min-h-0 touch-pan-y overflow-hidden"
-        onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
+        onTouchStart={(e) => (touchX.current = e.touches.length === 1 ? e.touches[0].clientX : null)}
         onTouchEnd={(e) => {
-          const dx = e.changedTouches[0].clientX - (touchX.current ?? 0)
+          if (touchX.current == null) return
+          const dx = e.changedTouches[0].clientX - touchX.current
           touchX.current = null
           if (Math.abs(dx) < 50) return
           // swiping right turns the page back in LTR, forward in RTL
           ;(dx > 0 === rtl ? next : prev)()
         }}
+        onWheel={(e) => {
+          if (e.ctrlKey || !e.deltaY) return
+          // one page per scroll gesture, ignoring trackpad momentum
+          const idle = e.timeStamp - wheelAt.current > 150
+          wheelAt.current = e.timeStamp
+          if (idle) (e.deltaY > 0 ? next : prev)()
+        }}
       >
         {error ? (
           <div className="grid size-full place-items-center text-sm text-muted-foreground">PDFを読み込めませんでした</div>
+        ) : total === 0 ? (
+          <div className="grid size-full place-items-center text-sm text-muted-foreground">読み込み中...</div>
         ) : (
-          <div className={`flex size-full ${rtl ? "flex-row-reverse" : ""}`}>{total > 0 && shown.map(slot)}</div>
+          <div className={`flex size-full ${rtl ? "flex-row-reverse" : ""}`}>{shown.map(slot)}</div>
         )}
-        {(rtl ? hasNext : hasPrev) && (
-          <Button variant="secondary" size="icon-lg" className={`${chip} left-1`} onClick={back} aria-label={rtl ? "次へ" : "前へ"}>
-            <ChevronLeftIcon />
-          </Button>
-        )}
-        {(rtl ? hasPrev : hasNext) && (
-          <Button variant="secondary" size="icon-lg" className={`${chip} right-1`} onClick={forward} aria-label={rtl ? "前へ" : "次へ"}>
-            <ChevronRightIcon />
-          </Button>
-        )}
+        {canLeft && zone("left", back)}
+        {canRight && zone("right", forward)}
       </div>
       <div className="space-y-2">
         {total > 1 && (
@@ -205,11 +237,17 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
             />
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate">
-          {source.kind === "pdf" ? source.name : source.items[start]?.name} · {label}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="min-w-0 truncate text-muted-foreground">
+          {label} · {source.kind === "pdf" ? source.name : source.items[start]?.name}
         </span>
-        <div className="flex flex-wrap gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          <Button variant="outline" size="icon-xs" disabled={!canLeft} onClick={back} aria-label={rtl ? "次へ" : "前へ"}>
+            <ChevronLeftIcon />
+          </Button>
+          <Button variant="outline" size="icon-xs" disabled={!canRight} onClick={forward} aria-label={rtl ? "前へ" : "次へ"}>
+            <ChevronRightIcon />
+          </Button>
           {toggle(layout === "spread", "見開き", () => setLayout(layout === "spread" ? "single" : "spread"))}
           {toggle(rtl, "右開き", () => setRtl(!rtl))}
           {toggle(cover, "表紙単独", () => setCover(!cover), !spread)}
@@ -224,7 +262,10 @@ function Reader({ source, onClose }: { source: PageSource; onClose: () => void }
 export function PageViewer({ source, onClose }: { source: PageSource | null; onClose: () => void }) {
   return (
     <Dialog open={source != null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="h-[96svh] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-2 overflow-hidden p-2 sm:max-w-[min(98vw,1800px)]">
+      <DialogContent
+        showCloseButton={false}
+        className="h-dvh max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-2 overflow-hidden rounded-none p-2 sm:max-w-none"
+      >
         <DialogTitle className="sr-only">{source?.kind === "pdf" ? source.name : "ページビューア"}</DialogTitle>
         <DialogDescription className="sr-only">見開き対応のページビューア</DialogDescription>
         {source && <Reader source={source} onClose={onClose} />}
