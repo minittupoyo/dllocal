@@ -112,7 +112,7 @@ export default function WorkPage() {
   const [textFile, setTextFile] = useState<string | null>(null)
   const [revealed, setRevealed] = useState(false)
   const blurCover = useBlur(work?.age ?? null) && !revealed
-  const [viewer, setViewer] = useState<{ kind: "image" | "video"; index: number } | null>(null)
+  const [viewer, setViewer] = useState<{ kind: "image"; path: string } | { kind: "video"; index: number } | null>(null)
   const [pdfFile, setPdfFile] = useState<string | null>(null)
 
   const fetchWork = useCallback(
@@ -163,14 +163,23 @@ export default function WorkPage() {
   const resume = work ? resumePath(work, progress?.last ?? null) : null
   const resumeAt = progress?.tracks.find((t) => t.path === resume)
   const firstAudioDir = files.find((f) => f.kind === "audio")
-  const images: ViewItem[] = files.filter((f) => f.kind === "image").map((f) => ({ src: url(f.path), name: f.path, kind: "image" }))
+  const images = files.filter((f) => f.kind === "image")
   const videos: ViewItem[] = files.filter((f) => f.kind === "video").map((f) => ({ src: url(f.path), name: f.path, kind: "video" }))
 
   const pageSource: PageSource | null = pdfFile
     ? { kind: "pdf", src: url(pdfFile), name: basename(pdfFile) }
     : viewer?.kind === "image"
-      ? { kind: "images", items: images, start: viewer.index }
+      ? imageSource(viewer.path)
       : null
+
+  function imageSource(path: string): PageSource {
+    const siblings = images.filter((f) => dirname(f.path) === dirname(path))
+    return {
+      kind: "images",
+      items: siblings.map((f) => ({ src: url(f.path), name: basename(f.path) })),
+      start: siblings.findIndex((f) => f.path === path),
+    }
+  }
 
   function playFrom(path: string) {
     if (player.track?.src === url(path)) return player.toggle()
@@ -192,7 +201,7 @@ export default function WorkPage() {
   }
   function open(f: F) {
     if (f.kind === "audio") playFrom(f.path)
-    else if (f.kind === "image") setViewer({ kind: "image", index: images.findIndex((i) => i.name === f.path) })
+    else if (f.kind === "image") setViewer({ kind: "image", path: f.path })
     else if (f.kind === "pdf") setPdfFile(f.path)
     else if (f.kind === "text") setTextFile(f.path)
     else if (f.kind === "video") setViewer({ kind: "video", index: videos.findIndex((i) => i.name === f.path) })
@@ -361,7 +370,7 @@ export default function WorkPage() {
                   </div>
                   <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
                     {images.length > 0 && (
-                      <Button variant="outline" onClick={() => setViewer({ kind: "image", index: 0 })}>
+                      <Button variant="outline" onClick={() => setViewer({ kind: "image", path: (images.find((f) => dirname(f.path) === dir) ?? images[0]).path })}>
                         <ImageIcon /> 画像を見る
                       </Button>
                     )}
