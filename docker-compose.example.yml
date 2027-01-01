@@ -6,6 +6,8 @@ services:
     environment:
       DLLOCAL_PASSWORD: ${DLLOCAL_PASSWORD:?.env に DLLOCAL_PASSWORD を設定してください}
       GOMAXPROCS: ${GOMAXPROCS:-}
+      # WAVのFLAC変換: all(すべて) / int(32bit floatは変換しない) / off(変換しない)
+      WAV_TO_FLAC: ${WAV_TO_FLAC:-all}
     volumes:
       - ./data:/data
     restart: unless-stopped

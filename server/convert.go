@@ -17,16 +17,27 @@ import (
 	"sync"
 )
 
-var errNotConvertible = errors.New("not an integer PCM WAV of up to 24 bits")
+var errNotConvertible = errors.New("not a WAV that can be converted to FLAC")
 
 // converter turns the library's WAV files into FLAC, one at a time in the background.
 type converter struct {
 	ffmpeg string
+	mode   string // "all" (or empty), "int" to leave float WAVs, or "off"
 	mu     sync.Mutex
 	queue  []int64
 	wake   chan struct{} // nil until started
 	// files serializes placing a converted file with deleting its work.
 	files sync.Mutex
+}
+
+// convertMode parses WAV_TO_FLAC. Unknown values disable conversion, since it deletes the WAVs.
+func convertMode(v string) string {
+	switch v {
+	case "all", "int", "off":
+		return v
+	}
+	log.Printf("WARNING: WAV_TO_FLAC=%q は不正なため、WAVのFLAC変換は無効です (all / int / off)", v)
+	return "off"
 }
 
 // startConverter queues every work in the library, which also resumes interrupted conversions.
@@ -111,6 +122,9 @@ func (a *App) convertWork(ctx context.Context, id int64) {
 	if err != nil {
 		return // deleted while queued
 	}
+	if a.conv.mode == "off" {
+		return
+	}
 	files := a.workFiles(id)
 	if isSoftware(work, files) {
 		return
@@ -159,6 +173,9 @@ func (a *App) convertFile(ctx context.Context, id int64, src, dst string) error 
 	if err != nil {
 		return err
 	}
+	if pcm.isFloat() && a.conv.mode == "int" {
+		return errNotConvertible
+	}
 	dir, err := os.MkdirTemp(a.tmp, "convert-*")
 	if err != nil {
 		return err
@@ -167,7 +184,11 @@ func (a *App) convertFile(ctx context.Context, id int64, src, dst string) error 
 	tmp := filepath.Join(dir, "out.flac")
 	// Naming the input codec keeps ffmpeg from guessing another one from the samples.
 	in := []string{"-f", "wav", "-c:a", pcm.codec, "-i", from}
-	if _, err := a.ffmpeg(ctx, append(in, "-map", "0:a:0", "-c:a", "flac", "-f", "flac", tmp)...); err != nil {
+	out := []string{"-map", "0:a:0", "-c:a", "flac"}
+	if pcm.reduced() {
+		out = append(out, "-sample_fmt", "s32", "-bits_per_raw_sample", "24")
+	}
+	if _, err := a.ffmpeg(ctx, slices.Concat(in, out, []string{"-f", "flac", tmp})...); err != nil {
 		return err
 	}
 	if err := a.verifyFLAC(ctx, in, pcm, tmp); err != nil {
@@ -190,8 +211,13 @@ func (a *App) verifyFLAC(ctx context.Context, wavInput []string, pcm wavFormat, 
 	if _, n, err := flacStreamInfo(f); err != nil || n == 0 || n != uint64(pcm.samples) {
 		return fmt.Errorf("verify: %d samples, want %d (%v)", n, pcm.samples, err)
 	}
+	// 32-bit input is compared after the same reduction to 24 bits as the encode.
+	codec := "pcm_s32le"
+	if pcm.reduced() {
+		codec = "pcm_s24le"
+	}
 	hash := func(input ...string) (string, error) {
-		return a.ffmpeg(ctx, append(input, "-map", "0:a:0", "-c:a", "pcm_s32le", "-f", "md5", "pipe:1")...)
+		return a.ffmpeg(ctx, append(input, "-map", "0:a:0", "-c:a", codec, "-f", "md5", "pipe:1")...)
 	}
 	want, err := hash(slices.Clone(wavInput)...)
 	if err != nil {
@@ -325,7 +351,13 @@ type wavFormat struct {
 	samples int64  // per channel
 }
 
-// readWAVFormat returns errNotConvertible for anything FLAC can't hold losslessly, such as float or 32-bit samples.
+func (w wavFormat) isFloat() bool { return w.codec == "pcm_f32le" }
+
+// reduced reports whether the samples lose precision when stored as 24-bit FLAC.
+func (w wavFormat) reduced() bool { return w.isFloat() || w.codec == "pcm_s32le" }
+
+// readWAVFormat returns errNotConvertible for 64-bit float samples,
+// and for float samples that would clip as integers.
 func readWAVFormat(path string) (wavFormat, error) {
 	var none wavFormat
 	f, err := os.Open(path)
@@ -366,8 +398,13 @@ func readWAVFormat(path string) (wavFormat, error) {
 			}
 			channels, bits := int64(binary.LittleEndian.Uint16(b[2:4])), int64(binary.LittleEndian.Uint16(b[14:16]))
 			blockAlign = int64(binary.LittleEndian.Uint16(b[12:14]))
-			codec = map[int64]string{8: "pcm_u8", 16: "pcm_s16le", 24: "pcm_s24le"}[bits]
-			if tag != 1 || codec == "" || channels == 0 || blockAlign != channels*bits/8 {
+			codec = map[int64]string{8: "pcm_u8", 16: "pcm_s16le", 24: "pcm_s24le", 32: "pcm_s32le"}[bits]
+			if tag == 3 && bits == 32 {
+				codec = "pcm_f32le"
+			} else if tag != 1 {
+				codec = ""
+			}
+			if codec == "" || channels == 0 || blockAlign != channels*bits/8 {
 				return none, errNotConvertible
 			}
 		case "data":
@@ -381,11 +418,38 @@ func readWAVFormat(path string) (wavFormat, error) {
 			if n < blockAlign {
 				return none, errNotConvertible
 			}
-			return wavFormat{codec, n / blockAlign}, nil
+			pcm := wavFormat{codec, n / blockAlign}
+			if pcm.isFloat() {
+				if err := checkFullScale(io.LimitReader(f, pcm.samples*blockAlign)); err != nil {
+					return none, err
+				}
+			}
+			return pcm, nil
 		}
 		pos += n + n%2
 		if _, err := f.Seek(pos, io.SeekStart); err != nil {
 			return none, err
+		}
+	}
+}
+
+// checkFullScale returns errNotConvertible if a float sample is NaN or outside [-1, 1].
+func checkFullScale(r io.Reader) error {
+	buf := make([]byte, 64<<10)
+	for {
+		n, err := io.ReadFull(r, buf)
+		for i := 0; i+4 <= n; i += 4 {
+			v := math.Float32frombits(binary.LittleEndian.Uint32(buf[i:]))
+			if !(v >= -1 && v <= 1) {
+				return errNotConvertible
+			}
+		}
+		switch err {
+		case nil:
+		case io.EOF, io.ErrUnexpectedEOF:
+			return nil
+		default:
+			return err
 		}
 	}
 }
