@@ -64,6 +64,7 @@ func main() {
 		proxies:  parseProxies(os.Getenv("TRUSTED_PROXIES")),
 		client:   &http.Client{Timeout: 20 * time.Second},
 	}
+	a.conv.mode = convertMode(env("WAV_TO_FLAC", "all"))
 	for _, d := range []string{a.lib, a.inbox, a.tmp} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			log.Fatal(err)

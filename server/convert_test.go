@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"math"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -27,17 +28,25 @@ func newConvertApp(t *testing.T) *App {
 	return a
 }
 
-// wavBytes builds a WAV of random samples. tag is 1 (PCM), 3 (float) or 0xFFFE (extensible, holding PCM).
+// wavBytes builds a WAV of random samples. tag is 1 (PCM), 3 (float) or 0xFFFE (extensible, float if 32 bits).
 func wavBytes(tag uint16, bits, channels, samples int) []byte {
 	block := channels * bits / 8
 	data := make([]byte, samples*block)
-	rand.New(rand.NewSource(1)).Read(data)
+	rng := rand.New(rand.NewSource(1))
+	rng.Read(data)
+	sub := uint16(1)
+	if tag == 3 || (tag == 0xFFFE && bits == 32) {
+		sub = 3
+		for i := 0; i < len(data); i += 4 {
+			binary.LittleEndian.PutUint32(data[i:], math.Float32bits(rng.Float32()*2-1))
+		}
+	}
 	var f bytes.Buffer
 	for _, v := range []any{tag, uint16(channels), uint32(44100), uint32(44100 * block), uint16(block), uint16(bits)} {
 		binary.Write(&f, binary.LittleEndian, v)
 	}
 	if tag == 0xFFFE {
-		binary.Write(&f, binary.LittleEndian, []uint16{22, uint16(bits), 3, 0, 1})
+		binary.Write(&f, binary.LittleEndian, []uint16{22, uint16(bits), 3, 0, sub})
 		f.WriteString("\x00\x00\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71")
 	}
 	var b bytes.Buffer
@@ -58,6 +67,11 @@ func wavBytes(tag uint16, bits, channels, samples int) []byte {
 	out.WriteString("WAVE")
 	out.Write(b.Bytes())
 	return out.Bytes()
+}
+
+func withLastSample(wav []byte, v float32) []byte {
+	binary.LittleEndian.PutUint32(wav[len(wav)-4:], math.Float32bits(v))
+	return wav
 }
 
 func putFile(t *testing.T, a *App, id int64, rel string, data []byte) {
@@ -87,8 +101,11 @@ func TestConvertFormats(t *testing.T) {
 		"s16.WAV":       wavBytes(1, 16, 2, 5000),
 		"dir/s24.wav":   wavBytes(1, 24, 2, 5000),
 		"ext24.wav":     wavBytes(0xFFFE, 24, 2, 5000),
-		"skip s32.wav":  wavBytes(1, 32, 2, 5000),
-		"skip f32.wav":  wavBytes(3, 32, 2, 5000),
+		"s32.wav":       wavBytes(1, 32, 2, 5000),
+		"f32.wav":       wavBytes(3, 32, 2, 5000),
+		"extf32.wav":    wavBytes(0xFFFE, 32, 2, 5000),
+		"skip over.wav": withLastSample(wavBytes(3, 32, 2, 50000), 1.5),
+		"skip nan.wav":  withLastSample(wavBytes(3, 32, 2, 5000), float32(math.NaN())),
 		"skip junk.wav": []byte("not a wav"),
 		"skip none.wav": wavBytes(1, 16, 2, 0),
 		"skip both.wav": wavBytes(1, 16, 2, 5000),
@@ -100,13 +117,14 @@ func TestConvertFormats(t *testing.T) {
 	a.convertWork(context.Background(), id)
 
 	files := pathsOf(a, id)
-	for _, p := range []string{"u8.flac", "s16.flac", "dir/s24.flac", "ext24.flac", "skip s32.wav", "skip f32.wav",
+	for _, p := range []string{"u8.flac", "s16.flac", "dir/s24.flac", "ext24.flac", "f32.flac", "extf32.flac", "s32.flac",
+		"skip over.wav", "skip nan.wav",
 		"skip junk.wav", "skip none.wav", "skip both.wav", "skip both.FLAC"} {
 		if !has(files, p) {
 			t.Errorf("missing %s", p)
 		}
 	}
-	if len(files) != 10 {
+	if len(files) != 13 {
 		t.Errorf("files: %v", files)
 	}
 	var sum int64
@@ -127,6 +145,26 @@ func TestConvertFormats(t *testing.T) {
 		"-c:a", "pcm_s32le", "-f", "md5", "pipe:1").Output()
 	if err != nil || err2 != nil || len(out) == 0 || !bytes.Equal(out, want) {
 		t.Errorf("24-bit samples changed: %s %s %v %v", out, want, err, err2)
+	}
+}
+
+func TestConvertMode(t *testing.T) {
+	a := newConvertApp(t)
+	for mode, want := range map[string][]string{
+		"int": {"i.flac", "f.wav"},
+		"off": {"i.wav", "f.wav"},
+	} {
+		a.conv.mode = mode
+		id := addWork(t, a, mode, nil, nil)
+		putFile(t, a, id, "i.wav", wavBytes(1, 16, 2, 5000))
+		putFile(t, a, id, "f.wav", wavBytes(3, 32, 2, 5000))
+		a.convertWork(context.Background(), id)
+		if f := pathsOf(a, id); len(f) != 2 || !has(f, want[0]) || !has(f, want[1]) {
+			t.Errorf("%s: %v", mode, f)
+		}
+	}
+	if got := convertMode("false"); got != "off" {
+		t.Errorf("unknown value: %s", got)
 	}
 }
 

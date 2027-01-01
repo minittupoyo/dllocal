@@ -25,7 +25,7 @@ RUN git init -q . \
 RUN ./configure --disable-everything --disable-autodetect --disable-network --disable-doc --disable-debug \
         --disable-ffplay --disable-ffprobe --disable-x86asm --extra-ldflags=-static \
         --enable-protocol=file,pipe,fd --enable-demuxer=wav,flac --enable-muxer=flac,md5 --enable-parser=flac \
-        --enable-decoder=pcm_u8,pcm_s16le,pcm_s24le,flac --enable-encoder=flac,pcm_s32le \
+        --enable-decoder=pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,flac --enable-encoder=flac,pcm_s24le,pcm_s32le \
         --enable-filter=aresample,aformat,anull \
     && make -j"$(nproc)" ffmpeg \
     && strip ffmpeg
